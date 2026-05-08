@@ -1,0 +1,33 @@
+[2026-03-14 08:00:31] Mail to digitifyou@gmail.com: FAILED
+[2026-03-14 08:06:38] SMTP ERROR: Could not connect to SMTP host:  (0)
+[2026-03-14 08:06:38] Mail to digitifyou@gmail.com: FAILED
+[2026-03-14 08:09:23] SMTP ERROR: Connection failed to ssl://smtp.hostinger.com:465 (Check your firewall or PHP OpenSSL extension)
+[2026-03-14 08:09:23] Mail to digitifyou@gmail.com: FAILED
+[2026-03-14 08:11:23] Mail to digitifyou@gmail.com: SUCCESS
+[2026-03-14 08:15:57] Mail to digitifyou@gmail.com: SUCCESS
+[2026-03-16 13:39:19] Mail to workatdigitifyu@gmail.com: SUCCESS
+[2026-03-16 14:01:46] Mail to workatdigitifyu@gmail.com: SUCCESS
+[2026-03-23 16:50:51] Mail to workatdigitifyu@gmail.com: SUCCESS
+[2026-03-23 16:53:10] Mail to workatdigitifyu@gmail.com: SUCCESS
+[2026-03-23 16:56:30] Mail to workatdigitifyu@gmail.com: SUCCESS
+[2026-03-26 17:50:16] PHP ERROR [2]: file_put_contents(api/mail_log.txt): Failed to open stream: No such file or directory in D:\tool\quiz-funnel\api\submit.php on line 182
+[2026-03-26 17:53:57] Mail to workatdigitifyu@gmail.com: SUCCESS
+[2026-03-26 17:54:25] SUBMIT ERROR: SQLSTATE[23000]: Integrity constraint violation: 1452 Cannot add or update a child row: a foreign key constraint fails (`quiz_saas`.`leads`, CONSTRAINT `leads_ibfk_1` FOREIGN KEY (`client_id`) REFERENCES `clients` (`id`) ON DELETE CASCADE)
+[2026-03-26 17:55:53] SUBMIT ERROR: SQLSTATE[23000]: Integrity constraint violation: 1452 Cannot add or update a child row: a foreign key constraint fails (`quiz_saas`.`leads`, CONSTRAINT `leads_ibfk_1` FOREIGN KEY (`client_id`) REFERENCES `clients` (`id`) ON DELETE CASCADE)
+[2026-03-26 18:04:59] Mail to workatdigitifyu@gmail.com: SUCCESS
+[2026-03-26 18:06:12] SUBMIT ERROR: SQLSTATE[23000]: Integrity constraint violation: 1452 Cannot add or update a child row: a foreign key constraint fails (`quiz_saas`.`leads`, CONSTRAINT `leads_ibfk_1` FOREIGN KEY (`client_id`) REFERENCES `clients` (`id`) ON DELETE CASCADE)
+[2026-03-26 18:10:59] Mail to workatdigitifyu@gmail.com: SUCCESS
+[2026-03-27 16:47:48] Mail to workatdigitifyu@gmail.com: SUCCESS
+[2026-05-06 12:45:04] Mail to workatdigitifyu@gmail.com: SUCCESS
+[2026-05-06 12:45:04] SUBMIT ERROR: Cannot use object of type stdClass as array
+[2026-05-06 14:58:31] Mail to workatdigitifyu@gmail.com: SUCCESS
+[2026-05-06 14:58:31] SUBMIT ERROR: Cannot use object of type stdClass as array
+[2026-05-06 15:04:38] Mail to workatdigitifyu@gmail.com: SUCCESS
+[2026-05-06 15:04:38] SUBMIT ERROR: Cannot use object of type stdClass as array
+[2026-05-06 15:13:18] Mail to workatdigitifyu@gmail.com: SUCCESS
+[2026-05-06 15:13:18] SUBMIT ERROR: Cannot use object of type stdClass as array
+[2026-05-06 15:14:47] Mail to workatdigitifyu@gmail.com: SUCCESS
+[2026-05-06 15:14:47] SUBMIT ERROR: Cannot use object of type stdClass as array
+[2026-05-06 16:43:34] Mail to workatdigitifyu@gmail.com: SUCCESS
+[2026-05-06 16:43:34] SUBMIT ERROR: Cannot use object of type stdClass as array
+[2026-05-07 11:36:29] Mail to workatdigitifyu@gmail.com: SUCCESS

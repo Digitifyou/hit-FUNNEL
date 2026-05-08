@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+  # PHP Application (Frontend + Admin + API)
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:80"
+    volumes:
+      - .:/var/www/html
+    environment:
+      - DB_HOST=db
+      - DB_USER=root
+      - DB_PASS=rootpassword
+      - DB_NAME=quiz_saas
+    depends_on:
+      - db
+
+  # WhatsApp API Service
+  wa-service:
+    build:
+      context: ./wa-api-service
+      dockerfile: Dockerfile
+    ports:
+      - "3001:3001"
+    volumes:
+      - ./wa-api-service:/app
+      - /app/node_modules # Don't override node_modules from host
+    environment:
+      - PORT=3001
+    depends_on:
+      - app
+
+  # MySQL Database
+  db:
+    image: mysql:8.0
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: quiz_saas
+    ports:
+      - "3306:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./database.sql:/docker-entrypoint-initdb.d/init.sql
+
+volumes:
+  db_data:

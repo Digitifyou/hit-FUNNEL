@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+vendor/
+
+# WhatsApp Service (Separate Repository)
+wa-api-service/
+
+# Local configuration
+.env
+*.local
+
+# Docker
+.dockerignore
+docker-compose.override.yml
+
+# Temporary/Backup Files
+*.zip
+*.doc
+*.docx
+scratch/
+.gemini/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
