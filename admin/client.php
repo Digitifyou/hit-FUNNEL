@@ -24,6 +24,10 @@ if ($funnel_id > 0) {
 // [REMOVED] Automatic redirect to first funnel. We now allow global settings view without a funnel context.
 
 // SECURITY: Allow Super Admin OR allow Client IF specifically enabled
+if (!isset($_SESSION['role'])) {
+    checkAuth();
+}
+
 if ($_SESSION['role'] === 'client') {
     if ($_SESSION['client_id'] != $client_id || !$client->allow_designer) {
         header("Location: leads.php?client_id=" . $_SESSION['client_id']);
