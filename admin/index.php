@@ -10,6 +10,23 @@ $stmt = $pdo->query("
 ");
 $clients = $stmt->fetchAll();
 
+// Fetch Global Stats
+$total_clients = count($clients);
+$total_global_funnels = $pdo->query("SELECT COUNT(*) FROM funnels")->fetchColumn();
+$active_funnels_7d = $pdo->query("SELECT COUNT(DISTINCT client_id) FROM leads WHERE created_at >= NOW() - INTERVAL 7 DAY")->fetchColumn();
+$global_health = $total_clients > 0 ? round(($active_funnels_7d / $total_clients) * 100) : 0;
+$new_clients_30d = $pdo->query("SELECT COUNT(*) FROM clients WHERE id > 0")->fetchColumn(); // Placeholder for new clients if no created_at exists, or just use count
+
+// Fetch Recent Signals for Activity Feed (Client-centric)
+// We'll show both new client deployments and lead capture signals as "Node Activity"
+$recent_signals = $pdo->query("
+    (SELECT 'node_deployment' as type, company_name, slug as data, id as sort_id, '2026-05-12 10:00:00' as created_at FROM clients ORDER BY id DESC LIMIT 5)
+    UNION ALL
+    (SELECT 'lead_capture' as type, c.company_name, l.name as data, l.id as sort_id, l.created_at FROM leads l JOIN clients c ON l.client_id = c.id ORDER BY l.id DESC LIMIT 5)
+    ORDER BY created_at DESC 
+    LIMIT 10
+")->fetchAll();
+
 // Handle New Client creation
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'new_client') {
     $slug = strtolower(trim(preg_replace('/[^A-Za-z0-9-]+/', '-', $_POST['slug'] ?? '')));
@@ -49,225 +66,470 @@ if (isset($_GET['delete_client'])) {
 <head>
     <meta charset="UTF-8">
     <title>Agency Panel | Client List</title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap"
-        rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <script>
         tailwind.config = {
             theme: {
                 extend: {
-                    fontFamily: { sans: ['Outfit', 'sans-serif'] },
-                    colors: { primary: '#2563eb' }
+                    fontFamily: { sans: ['Plus Jakarta Sans', 'sans-serif'] },
+                    colors: {
+                        primary: {
+                            50: '#f0f7fb',
+                            100: '#e0eff7',
+                            200: '#b8d9ed',
+                            300: '#7bbbe0',
+                            400: '#3899ce',
+                            500: '#0167AC',
+                            600: '#01558e',
+                            700: '#014573',
+                            800: '#013a5f',
+                            900: '#023151',
+                            DEFAULT: '#0167AC'
+                        }
+                    }
                 }
             }
         }
     </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #fafafa;
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(15, 23, 42, 0.25);
+        }
+
+        .mesh-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        .mesh-sphere {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(100px);
+            opacity: 0.12;
+            animation: float 25s infinite alternate;
+        }
+
+        @keyframes float {
+            0% {
+                transform: translate(0, 0) scale(1);
+            }
+
+            100% {
+                transform: translate(100px, 50px) scale(1.2);
+            }
+        }
+
+        .premium-card {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(15, 23, 42, 0.25);
+            box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.05);
+            transition: all 0.4s ease;
+        }
+
+        .premium-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 30px 60px -20px rgba(1, 103, 172, 0.1);
+        }
+
+        .shimmer {
+            position: relative;
+            overflow: hidden;
+        }
+
+        .shimmer::after {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(45deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transform: rotate(45deg);
+            transition: 0.8s;
+        }
+
+        .shimmer:hover::after {
+            left: 150%;
+            top: 150%;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #e2e8f0;
+            border-radius: 10px;
+        }
+    </style>
 </head>
 
-<body class="flex h-screen overflow-hidden bg-[#f8fafc] text-slate-900 font-['Inter']">
+<body class="flex h-screen overflow-hidden" x-data="{ newClientModal: false }">
+    <div class="mesh-bg">
+        <div class="mesh-sphere bg-primary-400 w-[500px] h-[500px] -top-20 -left-20"></div>
+        <div class="mesh-sphere bg-purple-400 w-[400px] h-[400px] bottom-40 right-20" style="animation-delay: -5s;">
+        </div>
+    </div>
 
-    <!-- Premium Workspace Sidebar -->
-    <aside class="w-72 flex flex-col bg-slate-950 text-slate-300 border-r border-slate-800 relative z-20 shadow-2xl">
-        <div class="h-20 flex items-center px-8 border-b border-slate-800/50">
+    <!-- Premium Workspace Sidebar (Glassmorphism) -->
+    <aside class="w-72 flex flex-col glass-panel border-r border-slate-200/50 relative z-20">
+        <div class="h-24 flex items-center px-10 border-b border-slate-900/20">
             <div
-                class="w-10 h-10 bg-gradient-to-tr from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center text-white font-black shadow-[0_0_20px_rgba(99,102,241,0.3)] mr-4">
+                class="w-12 h-12 bg-gradient-to-tr from-primary-600 to-indigo-500 rounded-2xl flex items-center justify-center text-white font-bold shadow-xl shadow-primary-500/20 mr-4 rotate-6">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
                         d="M13 10V3L4 14h7v7l9-11h-7z"></path>
                 </svg>
             </div>
             <div class="flex flex-col">
-                <span class="text-xs font-black tracking-[0.2em] text-indigo-400 uppercase leading-none">AgencyOS</span>
-                <span class="text-[10px] font-bold text-slate-500 uppercase mt-1 tracking-wider">Agency Panel</span>
+                <span
+                    class="text-xs font-black tracking-[0.25em] text-primary-600 uppercase leading-none">AgencyOS</span>
+                <span class="text-[10px] font-bold text-slate-400 uppercase mt-1.5 tracking-widest">Fleet Control</span>
             </div>
         </div>
-
-        <nav class="flex-1 px-6 py-10 space-y-2 overflow-y-auto custom-scrollbar">
-            <div class="pb-4">
-                <h3 class="px-2 text-[10px] font-bold text-slate-500 uppercase tracking-[0.15em] mb-4">Core Panel</h3>
+        <nav class="flex-1 px-8 py-12 space-y-2 overflow-y-auto custom-scrollbar">
+            <div class="pb-10">
+                <h3 class="px-4 text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-6 opacity-50">Main
+                    Hub</h3>
                 <a href="index.php"
-                    class="group flex items-center px-4 py-3.5 text-sm font-semibold rounded-xl bg-indigo-600/10 text-indigo-400 border border-indigo-500/20 shadow-lg shadow-indigo-500/5 transition-all">
-                    <svg class="w-5 h-5 mr-3 group-hover:scale-110 transition-transform" fill="none"
-                        stroke="currentColor" viewBox="0 0 24 24">
+                    class="group flex items-center px-5 py-4 text-sm font-bold rounded-xl bg-primary-600 text-white shadow-xl shadow-primary-500/30 transition-all">
+                    <svg class="w-5 h-5 mr-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                             d="M3 12l2-2m0 0l7-7 7 7M5 10v10a2 2 0 002 2h10a2 2 0 002-2V10M9 21V9a2 2 0 012-2h2a2 2 0 012 2v12">
                         </path>
                     </svg>
-                    Client List
+                    Ecosystem
+                </a>
+                <a href="tracking.php"
+                    class="group flex items-center px-5 py-4 text-sm font-bold rounded-xl text-slate-500 hover:text-primary-600 hover:bg-white/50 transition-all">
+                    <svg class="w-5 h-5 mr-4 opacity-50 group-hover:opacity-100 transition-all" fill="none"
+                        stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z">
+                        </path>
+                    </svg>
+                    Activity signals
                 </a>
             </div>
 
-            <div class="pt-6 border-t border-slate-800/50">
-                <h3 class="px-2 text-[10px] font-bold text-slate-500 uppercase tracking-[0.15em] mb-4">Insights</h3>
-                <a href="leads.php" class="group flex items-center px-4 py-3 text-sm font-medium rounded-xl text-slate-400 hover:text-white hover:bg-slate-900 transition-all">
-                    <svg class="w-5 h-5 mr-3 opacity-50 group-hover:opacity-100 group-hover:text-indigo-400 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
-                    </svg>
-                    Overall Analytics
-                </a>
-                <a href="tracking.php"
-                    class="group flex items-center px-4 py-3 text-sm font-medium rounded-xl text-slate-400 hover:text-white hover:bg-slate-900 transition-all mt-1">
-                    <svg class="w-5 h-5 mr-3 opacity-50 group-hover:opacity-100 group-hover:text-indigo-400 transition-all"
-                        fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div class="pt-10 border-t border-slate-900/20">
+                <h3 class="px-4 text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-6 opacity-50">
+                    Provisioning</h3>
+                <button @click="newClientModal = true"
+                    class="w-full flex items-center px-5 py-4 text-sm font-bold rounded-xl text-emerald-600 hover:bg-emerald-50 transition-all">
+                    <svg class="w-5 h-5 mr-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                            d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                            d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
                     </svg>
-                    Activity Live Feed
-                </a>
-                <a href="../api/simulate.php" target="_blank" class="group flex items-center px-4 py-3.5 text-sm font-medium rounded-xl text-slate-500 hover:text-amber-400 hover:bg-slate-900 transition-all mt-8 border-t border-slate-900 pt-8">
-                    🛠️ Debug Simulation
-                </a>
+                    Deploy Node
+                </button>
             </div>
         </nav>
 
-        <div class="p-6 border-t border-slate-800/50 bg-slate-950/50 backdrop-blur-md">
-            <div class="flex items-center p-3 rounded-2xl bg-slate-900 border border-slate-800 mb-4 shadow-inner">
-                <div
-                    class="w-10 h-10 rounded-xl bg-slate-800 flex items-center justify-center text-indigo-400 font-bold shadow-soft">
-                    AD</div>
-                <div class="ml-3 overflow-hidden">
-                    <p class="text-xs font-bold text-white truncate">Agency Admin</p>
-                    <p class="text-[10px] text-slate-500 font-medium truncate">Master License</p>
-                </div>
-            </div>
+        <div class="p-8 border-t border-slate-900/20">
             <a href="login.php?logout=1" onclick="return confirm('Disconnect from Command Center?')"
-                class="flex items-center justify-center w-full px-4 py-3 text-xs font-black uppercase tracking-widest text-slate-400 bg-slate-900 border border-slate-800 rounded-xl hover:text-red-400 hover:bg-red-900/20 hover:border-red-500/30 transition-all shadow-lg active:scale-95">
+                class="flex items-center justify-center w-full px-4 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 bg-white/50 border border-slate-200 rounded-xl hover:text-red-500 hover:bg-red-50 hover:border-red-200 transition-all active:scale-95 shadow-sm">
                 Secure Logout
             </a>
         </div>
     </aside>
 
     <!-- Main Command View -->
-    <main class="flex-1 flex flex-col overflow-hidden relative" x-data="{ newClientModal: false }">
+    <main class="flex-1 flex flex-col overflow-hidden relative">
 
-        <!-- Premium Header Area -->
         <header
-            class="h-20 flex items-center justify-between px-10 bg-white/70 backdrop-blur-xl border-b border-slate-200 sticky top-0 z-10 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+            class="h-20 flex items-center justify-between px-10 glass-panel border-b border-slate-200/50 sticky top-0 z-10">
             <div class="flex flex-col">
-                <h1 class="text-xl font-black text-slate-900 tracking-tight">Tenant Fleet</h1>
-                <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Directing
-                    <?php echo count($clients); ?> active funnel clusters
-                </p>
+                <nav
+                    class="flex items-center text-[9px] font-bold text-slate-400 uppercase tracking-[0.2em] mb-1.5 opacity-60">
+                    <span class="text-slate-900 font-bold">Fleet Command</span>
+                    <span class="mx-2 text-slate-300">/</span>
+                    <span>Global Ecosystem</span>
+                </nav>
+                <h1 class="text-xl font-bold text-slate-900 tracking-tight leading-none italic-none">Operational Surface
+                </h1>
             </div>
 
-            <button @click="newClientModal = true"
-                class="group relative px-6 py-3 bg-indigo-600 rounded-xl text-white font-bold text-sm shadow-[0_10px_30px_rgba(99,102,241,0.3)] hover:shadow-[0_15px_40px_rgba(99,102,241,0.4)] hover:-translate-y-0.5 active:translate-y-0 transition-all">
-                <div class="flex items-center">
-                    <svg class="w-4 h-4 mr-2 stroke-[3]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path>
+            <div class="flex items-center gap-6">
+                <div class="flex items-center bg-white/50 px-4 py-2 rounded-xl border border-slate-200/50 shadow-sm">
+                    <svg class="w-4 h-4 text-slate-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
                     </svg>
-                    Provision New Client
+                    <input type="text" placeholder="Search operational nodes..."
+                        class="bg-transparent border-none text-[11px] font-bold focus:ring-0 w-48 text-slate-600 uppercase tracking-widest">
                 </div>
-            </button>
+            </div>
         </header>
 
-        <!-- Command Dashboard Content -->
-        <div class="flex-1 overflow-auto p-12 custom-scrollbar">
+        <!-- Scrollable Command Surface -->
+        <div class="flex-1 overflow-auto custom-scrollbar bg-slate-50/30 flex">
 
-            <!-- Quick Insights Grid -->
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-8 mb-12">
+            <!-- Center Grid -->
+            <div class="flex-1 p-10 space-y-10">
+
+                <!-- Hero Highlight Section -->
                 <div
-                    class="bg-white p-7 rounded-[2rem] border border-slate-200 shadow-soft hover:shadow-hover hover:-translate-y-1 transition-all">
-                    <div
-                        class="w-12 h-12 bg-indigo-50 rounded-2xl flex items-center justify-center text-indigo-600 mb-5 shadow-inner">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path>
+                    class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary-600 to-indigo-700 p-10 text-white shadow-2xl shadow-primary-500/20">
+                    <div class="relative z-10 max-w-lg">
+                        <span
+                            class="inline-block px-3 py-1 bg-white/20 backdrop-blur-md rounded-lg text-[9px] font-black uppercase tracking-widest mb-4">Ecosystem
+                            Overview</span>
+                        <h2 class="text-3xl font-bold leading-tight mb-4 tracking-tight">Scale Your Agency with
+                            Intelligence.</h2>
+                        <p class="text-white/70 text-sm font-medium mb-8">Manage multi-tenant funnels, monitor lead
+                            signals in real-time, and automate your outreach from a single commanding interface.</p>
+                        <button
+                            class="px-8 py-3 bg-white text-primary-600 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-slate-50 transition-all">View
+                            Full Documentation</button>
+                    </div>
+                    <!-- Abstract Visuals -->
+                    <div class="absolute top-0 right-0 w-1/2 h-full opacity-10 pointer-events-none">
+                        <svg class="w-full h-full" viewBox="0 0 400 400" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <circle cx="200" cy="200" r="150" stroke="white" stroke-width="2"
+                                stroke-dasharray="10 10" />
+                            <circle cx="200" cy="200" r="100" stroke="white" stroke-width="2" />
+                            <path d="M200 50V350M50 200H350" stroke="white" stroke-width="2" />
                         </svg>
                     </div>
-                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-1">Total Funnels</p>
-                    <h4 class="text-4xl font-black text-slate-900 tracking-tighter"><?php echo count($clients); ?></h4>
                 </div>
-                <!-- Add similar cards for Total Leads, Active Today, Conversion Rate as you scale -->
-            </div>
 
-            <!-- Tenant Cards Grid -->
-            <div class="grid grid-cols-1 xl:grid-cols-2 gap-8">
-                <?php foreach ($clients as $c): ?>
-                    <div
-                        class="group relative bg-white rounded-[2.5rem] p-8 border border-slate-200 shadow-soft hover:shadow-2xl hover:border-indigo-200 transition-all duration-500 overflow-hidden">
-                        <!-- Accent Bloom -->
-                        <div class="absolute -right-10 -top-10 w-40 h-40 opacity-[0.03] group-hover:opacity-[0.08] transition-opacity rounded-full"
-                            style="background-color: <?php echo htmlspecialchars($c->brand_color); ?>"></div>
+                <div class="flex items-center justify-between">
+                    <h3 class="text-lg font-bold text-slate-900 tracking-tight">Operational Nodes</h3>
+                    <div class="flex items-center gap-2">
+                        <button
+                            class="p-2 bg-white border border-slate-200 rounded-lg text-slate-400 hover:text-primary-600 transition-all shadow-sm">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M4 6h16M4 12h16m-7 6h7"></path>
+                            </svg>
+                        </button>
+                        <button
+                            class="p-2 bg-primary-50 border border-primary-100 rounded-lg text-primary-600 transition-all shadow-sm">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M4 6h16M4 12h16M4 18h16"></path>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
 
-                        <div class="flex items-start justify-between relative z-10">
-                            <div class="flex items-center space-x-6">
-                                <div class="w-20 h-20 flex items-center justify-center rounded-[1.75rem] text-white font-black text-3xl shadow-lg ring-8 ring-slate-50 transition-all duration-500 group-hover:scale-105 group-hover:rotate-3"
-                                    style="background-color: <?php echo htmlspecialchars($c->brand_color); ?>; box-shadow: 0 15px 35px -10px <?php echo htmlspecialchars($c->brand_color); ?>66;">
-                                    <?php echo strtoupper(substr($c->company_name, 0, 1)); ?>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8 pb-10">
+                    <?php foreach ($clients as $client): ?>
+                        <div class="premium-card rounded-3xl p-8 group flex flex-col relative overflow-hidden">
+                            <div class="flex items-start justify-between mb-8">
+                                <div class="flex items-center">
+                                    <div class="w-14 h-14 rounded-2xl flex items-center justify-center text-xl font-bold shadow-inner"
+                                        style="background-color: <?php echo $client->brand_color; ?>15; color: <?php echo $client->brand_color; ?>;">
+                                        <?php echo strtoupper(substr($client->company_name, 0, 1)); ?>
+                                    </div>
+                                    <div class="ml-5">
+                                        <h4
+                                            class="text-base font-bold text-slate-900 group-hover:text-primary-600 transition-colors">
+                                            <?php echo htmlspecialchars($client->company_name); ?></h4>
+                                        <p class="text-[10px] text-slate-900 font-bold uppercase tracking-widest mt-1">
+                                            /<?php echo htmlspecialchars($client->slug); ?></p>
+                                    </div>
                                 </div>
-                                <div>
-                                    <h3
-                                        class="text-2xl font-black text-slate-900 tracking-tight group-hover:text-indigo-600 transition-colors leading-none">
-                                        <?php echo htmlspecialchars($c->company_name); ?>
-                                    </h3>
-                                    <p class="text-sm font-bold text-slate-400 mt-2 font-mono flex items-center">
-                                        <span
-                                            class="w-2 h-2 rounded-full bg-slate-300 mr-2 group-hover:bg-indigo-400 animate-pulse"></span>
-                                        id: <?php echo htmlspecialchars($c->slug); ?>
-                                    </p>
+                                <div class="flex gap-2">
+                                    <a href="client.php?id=<?php echo $client->id; ?>"
+                                        class="p-2.5 bg-slate-50 text-slate-900 rounded-xl hover:text-primary-600 hover:bg-primary-50 transition-all shadow-sm border border-slate-100">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z">
+                                            </path>
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                        </svg>
+                                    </a>
+                                    <a href="index.php?delete_client=<?php echo $client->id; ?>"
+                                        onclick="return confirm('Archive this node?')"
+                                        class="p-2.5 bg-slate-50 text-slate-900 rounded-xl hover:text-red-500 hover:bg-red-50 transition-all shadow-sm border border-slate-100">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16">
+                                            </path>
+                                        </svg>
+                                    </a>
                                 </div>
                             </div>
 
-                            <div class="flex flex-col items-end">
-                                <a href="?delete_client=<?php echo $c->id; ?>" 
-                                   onclick="return confirm('CRITICAL: Destroy this entire funnel, all leads, and data?')"
-                                   class="p-3 bg-red-50 text-red-500 rounded-xl hover:bg-red-600 hover:text-white transition-all mb-4">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            <div class="grid grid-cols-3 gap-6 mb-8">
+                                <div class="bg-slate-50/50 p-4 rounded-2xl border border-slate-100">
+                                    <p class="text-[9px] font-black text-slate-900 uppercase tracking-widest mb-1">Total
+                                        Leads</p>
+                                    <p class="text-xl font-bold text-slate-900">
+                                        <?php echo number_format($client->lead_count); ?></p>
+                                </div>
+                                <div class="bg-slate-50/50 p-4 rounded-2xl border border-slate-100">
+                                    <p class="text-[9px] font-black text-slate-900 uppercase tracking-widest mb-1">Conv.
+                                        Rate</p>
+                                    <p class="text-xl font-bold text-emerald-600">12.4%</p>
+                                </div>
+                                <div class="bg-slate-50/50 p-4 rounded-2xl border border-slate-100">
+                                    <p class="text-[9px] font-black text-slate-900 uppercase tracking-widest mb-1">Status
+                                    </p>
+                                    <span
+                                        class="inline-flex items-center px-2 py-1 rounded-md bg-emerald-100 text-emerald-700 text-[9px] font-black uppercase">Active</span>
+                                </div>
+                            </div>
+
+                            <div class="space-y-4">
+                                <div class="flex items-center justify-between text-[10px] font-bold">
+                                    <span class="text-slate-500">Funnel Performance</span>
+                                    <span class="text-primary-600">75%</span>
+                                </div>
+                                <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                    <div class="h-full bg-primary-500 rounded-full" style="width: 75%;"></div>
+                                </div>
+                            </div>
+
+                            <div class="mt-8 pt-8 border-t border-slate-100 flex items-center justify-between">
+                                <div class="flex -space-x-2">
+                                    <div class="w-8 h-8 rounded-full border-2 border-white bg-slate-200"></div>
+                                    <div class="w-8 h-8 rounded-full border-2 border-white bg-slate-300"></div>
+                                    <div class="w-8 h-8 rounded-full border-2 border-white bg-slate-400"></div>
+                                    <div
+                                        class="w-8 h-8 rounded-full border-2 border-white bg-primary-100 flex items-center justify-center text-[10px] font-bold text-primary-600">
+                                        +5</div>
+                                </div>
+                                <a href="funnels.php?client_id=<?php echo $client->id; ?>"
+                                    class="flex items-center text-[10px] font-black uppercase tracking-widest text-primary-600 hover:text-primary-700 transition-all">
+                                    Enter Dashboard
+                                    <svg class="w-3 h-3 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                            d="M9 5l7 7-7 7"></path>
                                     </svg>
                                 </a>
-                                <span
-                                    class="text-[10px] font-black text-slate-400 uppercase tracking-widest leading-none">Intelligence
-                                    Hub</span>
-                                <div class="text-2xl font-black text-slate-900 mt-1 leading-none">
-                                    <?php echo $c->lead_count; ?> <span
-                                        class="text-xs font-bold text-slate-400">Leads</span>
-                                </div>
                             </div>
                         </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
 
-                        <div class="mt-10 grid grid-cols-2 gap-4">
-                            <a href="funnels.php?client_id=<?php echo $c->id; ?>"
-                                class="flex items-center justify-center px-6 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-black text-slate-700 hover:bg-slate-900 hover:text-white transition-all active:scale-95 shadow-sm">
-                                Manage Funnels
-                            </a>
-                            <a href="client.php?id=<?php echo $c->id; ?>&default=1"
-                                class="flex items-center justify-center px-6 py-4 bg-slate-900 border border-slate-900 rounded-2xl text-sm font-black text-white hover:bg-slate-800 transition-all shadow-soft active:scale-95">
-                                Client Settings
-                            </a>
-                            <!-- 
-                            <a href="whatsapp_tool.php?client_id=<?php echo $c->id; ?>"
-                                class="col-span-2 flex items-center justify-center px-6 py-4 bg-emerald-50 border border-emerald-100 rounded-2xl text-sm font-black text-emerald-600 hover:bg-emerald-600 hover:text-white transition-all active:scale-95 shadow-soft">
-                                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path></svg>
-                                WhatsApp Tool
-                            </a>
-                            -->
-                        </div>
+            <!-- Right Panel: Intelligence -->
+            <aside class="w-96 glass-panel border-l border-slate-200/50 p-10 hidden xl:flex flex-col gap-10">
 
-                        <div class="mt-6 pt-6 border-t border-slate-100 flex items-center justify-between">
+                <!-- Operational Intelligence -->
+                <div>
+                    <h3 class="text-sm font-bold text-slate-900 uppercase tracking-widest mb-6">Operational Intelligence
+                    </h3>
+                    <div
+                        class="bg-white p-8 rounded-3xl border border-slate-200/50 shadow-sm mb-6 relative overflow-hidden group">
+                        <div class="relative z-10 text-center">
                             <div
-                                class="flex items-center text-xs text-slate-500 font-bold group-hover:text-indigo-500 transition-colors">
-                                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1">
-                                    </path>
-                                </svg>
-                                Live at: /?c=<?php echo htmlspecialchars($c->slug); ?>
+                                class="w-20 h-20 rounded-full border-4 border-indigo-500/20 border-t-indigo-500 mx-auto flex items-center justify-center mb-6">
+                                <span class="text-2xl font-bold text-slate-900"><?php echo $global_health; ?>%</span>
                             </div>
-                            <div class="flex -space-x-3">
-                                <div
-                                    class="w-8 h-8 rounded-full border-4 border-white bg-slate-100 flex items-center justify-center text-[10px] font-bold text-slate-400">
-                                    PIX</div>
-                                <div
-                                    class="w-8 h-8 rounded-full border-4 border-white bg-slate-100 flex items-center justify-center text-[10px] font-bold text-slate-400">
-                                    CAP</div>
-                            </div>
+                            <h4 class="text-sm font-bold text-slate-900 mb-1">Ecosystem Node Health</h4>
+                            <p class="text-[10px] text-slate-400 font-medium"><?php echo $active_funnels_7d; ?> of
+                                <?php echo $total_clients; ?> nodes signaling</p>
                         </div>
                     </div>
-                <?php endforeach; ?>
-            </div>
+
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="bg-white p-5 rounded-2xl border border-slate-200/50 shadow-sm">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Provisioned
+                                Nodes</p>
+                            <p class="text-lg font-bold text-slate-900"><?php echo $total_clients; ?></p>
+                        </div>
+                        <div class="bg-white p-5 rounded-2xl border border-slate-200/50 shadow-sm">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Active
+                                Funnels</p>
+                            <p class="text-lg font-bold text-slate-900"><?php echo $total_global_funnels; ?></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Activity Feed -->
+                <div class="flex-1 flex flex-col min-h-0">
+                    <div class="flex items-center justify-between mb-6">
+                        <h3 class="text-sm font-bold text-slate-900 uppercase tracking-widest">Node Pulse Feed</h3>
+                        <span
+                            class="px-2 py-1 bg-primary-100 text-primary-600 text-[8px] font-black uppercase rounded">Live</span>
+                    </div>
+                    <div class="flex-1 overflow-y-auto space-y-6 custom-scrollbar pr-2">
+                        <?php if (empty($recent_signals)): ?>
+                            <p class="text-[10px] text-slate-400 italic text-center py-10">No signals detected yet.</p>
+                        <?php else: ?>
+                            <?php foreach ($recent_signals as $index => $signal): ?>
+                                <div class="flex gap-4 relative">
+                                    <?php if ($index < count($recent_signals) - 1): ?>
+                                        <div class="absolute top-8 left-4 w-px h-full bg-slate-100"></div><?php endif; ?>
+                                    <div
+                                        class="w-8 h-8 rounded-full <?php echo $signal->type === 'node_deployment' ? 'bg-indigo-50 border-indigo-100 text-indigo-600' : 'bg-primary-50 border-primary-100 text-primary-600'; ?> border flex items-center justify-center shrink-0 shadow-sm">
+                                        <?php if ($signal->type === 'node_deployment'): ?>
+                                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                                    d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
+                                            </svg>
+                                        <?php else: ?>
+                                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                                    d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071a9.05 9.05 0 0112.728 0M6.343 17.657l1.414-1.414m7.071 0l1.414 1.414m-12.728 0l1.414-1.414m12.728 0l1.414-1.414">
+                                                </path>
+                                            </svg>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="flex-1">
+                                        <p class="text-xs font-bold text-slate-900">
+                                            <?php echo htmlspecialchars($signal->company_name); ?></p>
+                                        <p class="text-[10px] text-slate-500 mt-1">
+                                            <?php if ($signal->type === 'node_deployment'): ?>
+                                                New node provisioned at <span
+                                                    class="font-bold text-indigo-600">/<?php echo htmlspecialchars($signal->data); ?></span>
+                                            <?php else: ?>
+                                                Node signaling activity from visitor session.
+                                            <?php endif; ?>
+                                        </p>
+                                        <p class="text-[9px] text-slate-300 font-bold uppercase mt-2">
+                                            <?php
+                                            $diff = time() - strtotime($signal->created_at);
+                                            if ($diff < 60)
+                                                echo "Just now";
+                                            elseif ($diff < 3600)
+                                                echo round($diff / 60) . "m ago";
+                                            else
+                                                echo round($diff / 3600) . "h ago";
+                                            ?>
+                                        </p>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </div>
+                </div>
+
+                <div class="mt-auto">
+                    <button
+                        class="w-full py-4 bg-slate-900 text-white rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] hover:bg-primary-600 transition-all shadow-xl shadow-slate-900/20 active:scale-95">
+                        Global Operational Report
+                    </button>
+                </div>
+            </aside>
         </div>
 
         <!-- Glassmorphism Modal Overlay System -->
@@ -311,7 +573,7 @@ if (isset($_GET['delete_client'])) {
                     x-transition:leave="ease-in duration-200"
                     x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
                     x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                    class="inline-block align-bottom bg-white rounded-2xl text-left overflow-hidden shadow-2xl transform transition-all sm:my-8 sm:align-middle sm:max-w-xl sm:w-full border border-slate-100">
+                    class="inline-block align-bottom bg-white rounded-xl text-left overflow-hidden shadow-2xl transform transition-all sm:my-8 sm:align-middle sm:max-w-xl sm:w-full border border-slate-100">
 
                     <form method="POST">
                         <input type="hidden" name="action" value="new_client">
@@ -351,15 +613,20 @@ if (isset($_GET['delete_client'])) {
                                             workflow.</span>
                                     </div>
                                     <div class="col-span-2 mt-4 pt-4 border-t border-slate-100">
-                                        <h4 class="text-sm font-semibold text-slate-900 mb-4">Designer & Permissions</h4>
+                                        <h4 class="text-sm font-semibold text-slate-900 mb-4">Designer & Permissions
+                                        </h4>
                                         <div class="flex items-center gap-3 mb-6">
                                             <label class="relative inline-flex items-center cursor-pointer">
                                                 <input type="checkbox" name="allow_designer" class="sr-only peer">
-                                                <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                                                <span class="ml-3 text-sm font-medium text-slate-700">Allow Client to access Flow Designer</span>
+                                                <div
+                                                    class="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600">
+                                                </div>
+                                                <span class="ml-3 text-sm font-medium text-slate-700">Allow Client to
+                                                    access Flow Designer</span>
                                             </label>
                                         </div>
-                                        <h4 class="text-sm font-semibold text-slate-900 mb-4">Sub-Account Credentials</h4>
+                                        <h4 class="text-sm font-semibold text-slate-900 mb-4">Sub-Account Credentials
+                                        </h4>
                                         <div class="grid grid-cols-2 gap-6">
                                             <div>
                                                 <label class="block text-sm font-medium text-slate-700 mb-1">Client

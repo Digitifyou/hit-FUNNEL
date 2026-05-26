@@ -15,18 +15,38 @@ services:
       - DB_USER=root
       - DB_PASS=rootpassword
       - DB_NAME=quiz_saas
+      - WA_SERVICE_HOST=wa-service
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
     depends_on:
       - db
+  # Background Worker
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - .:/var/www/html
+    environment:
+      - DB_HOST=db
+      - DB_USER=root
+      - DB_PASS=rootpassword
+      - DB_NAME=quiz_saas
+      - WA_SERVICE_HOST=wa-service
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+    command: sh -c "while true; do php /var/www/html/api/nurture_worker.php; sleep 60; done"
+    depends_on:
+      - db
+      - app
 
   # WhatsApp API Service
   wa-service:
     build:
-      context: ./wa-api-service
+      context: ../wa-api-service
       dockerfile: Dockerfile
     ports:
       - "3001:3001"
     volumes:
-      - ./wa-api-service:/app
+      - ../wa-api-service:/app
       - /app/node_modules # Don't override node_modules from host
     environment:
       - PORT=3001

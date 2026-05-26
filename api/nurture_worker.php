@@ -8,17 +8,16 @@
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/whatsapp_service_api.php';
 
-$waApi = new WhatsAppServiceAPI();
-
 // 1. Fetch pending items due for transmission
-$stmt = $pdo->prepare("SELECT q.*, l.name, l.phone, l.client_id, s.message_template, s.step_order 
+$stmt = $pdo->prepare("SELECT q.*, l.name, l.phone, l.client_id, s.message_template, s.step_order, c.wa_api_key, c.wa_tenant_id 
                         FROM wa_nurture_queue q
                         JOIN leads l ON q.lead_id = l.id
                         JOIN wa_steps s ON q.current_step_id = s.id
+                        JOIN clients c ON q.client_id = c.id
                         WHERE q.status = 'PENDING' AND q.next_run_at <= CURRENT_TIMESTAMP AND l.is_paused = 0
                         LIMIT 10");
 $stmt->execute();
-$queue = $stmt->fetchAll();
+$queue = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 foreach ($queue as $item) {
     echo "Processing Lead: {$item['name']} (Queue ID: {$item['id']})\n";
@@ -28,7 +27,13 @@ foreach ($queue as $item) {
     // You can add more placeholders here like {{score}}, {{tier}}, etc.
 
     // 3. Send via Standalone API
-    $result = $waApi->sendMessage($item['client_id'], $item['phone'], $message);
+    if (empty($item['wa_api_key']) || empty($item['wa_tenant_id'])) {
+        echo " - FAILED: Missing API Key or Tenant ID for Client {$item['client_id']}\n";
+        continue;
+    }
+    
+    $waApi = new WhatsAppServiceAPI($item['wa_api_key']);
+    $result = $waApi->sendMessage($item['wa_tenant_id'], $item['phone'], $message);
 
     if ($result['success']) {
         echo " - Message sent successfully.\n";

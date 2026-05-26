@@ -6,7 +6,7 @@ metadata:
 data:
   DB_HOST: "mysql-service"
   DB_NAME: "quiz_saas"
-  WA_SERVICE_URL: "http://wa-service:3001"
+  WA_SERVICE_URL: "http://wa-service:3001/api/"
 ---
 apiVersion: v1
 kind: Secret

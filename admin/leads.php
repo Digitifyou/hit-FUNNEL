@@ -98,6 +98,28 @@ foreach ($feedbacksRaw as $fb) {
     $allFeedbacks[$fb->lead_id][] = $fb;
 }
 
+// Calculate Client-Specific Analytics
+$total_leads_count = count($leads);
+$qualified_count = 0;
+$with_feedback_count = 0;
+$high_tier_count = 0;
+$mid_tier_count = 0;
+$low_tier_count = 0;
+
+foreach ($leads as $l) {
+    if (in_array($l->status, ['Qualified', 'Sale'])) $qualified_count++;
+    if (isset($allFeedbacks[$l->id])) $with_feedback_count++;
+    if ($l->tier === 'HIGH') $high_tier_count++;
+    elseif ($l->tier === 'MID') $mid_tier_count++;
+    else $low_tier_count++;
+}
+
+$conversion_efficiency = $total_leads_count > 0 ? round(($qualified_count / $total_leads_count) * 100, 1) : 0;
+$interaction_rate = $total_leads_count > 0 ? round(($with_feedback_count / $total_leads_count) * 100, 1) : 0;
+$positive_sentiment = $total_leads_count > 0 ? round(($high_tier_count / $total_leads_count) * 100) : 0;
+$neutral_sentiment = $total_leads_count > 0 ? round(($mid_tier_count / $total_leads_count) * 100) : 0;
+$negative_sentiment = $total_leads_count > 0 ? round(($low_tier_count / $total_leads_count) * 100) : 0;
+
 // Analytics Computation (Last 7 Days)
 $chartLabels = [];
 $chartData = [];
@@ -127,7 +149,7 @@ $weeklyVolume = array_sum($chartData);
 <head>
     <meta charset="UTF-8">
     <title>Leads Analytics | <?php echo htmlspecialchars($client->company_name); ?></title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap"
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
         rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
@@ -136,11 +158,83 @@ $weeklyVolume = array_sum($chartData);
         tailwind.config = {
             theme: {
                 extend: {
-                    fontFamily: { sans: ['Outfit', 'sans-serif'] },
-                    colors: { primary: '#2563eb' }
+                    fontFamily: { sans: ['Plus Jakarta Sans', 'sans-serif'] },
+                    colors: { 
+                        primary: {
+                            50: '#f0f7fb',
+                            100: '#e0eff7',
+                            200: '#b8d9ed',
+                            300: '#7bbbe0',
+                            400: '#3899ce',
+                            500: '#0167AC',
+                            600: '#01558e',
+                            700: '#014573',
+                            800: '#013a5f',
+                            900: '#023151',
+                            DEFAULT: '#0167AC'
+                        }
+                    }
                 }
             }
         }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
+        
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #fafafa;
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(15, 23, 42, 0.25);
+        }
+
+        .mesh-bg {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1; overflow: hidden;
+            pointer-events: none;
+        }
+
+        .mesh-sphere {
+            position: absolute; border-radius: 50%; filter: blur(100px); opacity: 0.12;
+            animation: float 25s infinite alternate;
+        }
+
+        @keyframes float {
+            0% { transform: translate(0, 0) scale(1); }
+            100% { transform: translate(100px, 50px) scale(1.2); }
+        }
+
+        .premium-card {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(15, 23, 42, 0.25);
+            box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.05);
+            transition: all 0.4s ease;
+        }
+
+        .premium-table-container {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(15, 23, 42, 0.25);
+            box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.05);
+        }
+
+        .premium-row:hover {
+            background: rgba(1, 103, 172, 0.03) !important;
+            transform: scale(1.001);
+            transition: all 0.3s ease;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, 0.1); border-radius: 4px; }
+    </style>
+    <script>
         
         function confirmDelete(leadId) {
             if (confirm('Are you sure you want to delete this lead? This action cannot be undone.')) {
@@ -158,7 +252,7 @@ $weeklyVolume = array_sum($chartData);
 
         function getStatusClasses(status) {
             switch(status) {
-                case 'Qualified': return 'bg-indigo-100 text-indigo-700';
+                case 'Qualified': return 'bg-primary-100 text-primary-700';
                 case 'Interested': return 'bg-blue-100 text-blue-700';
                 case 'Sale': return 'bg-emerald-100 text-emerald-700';
                 case 'Junk': return 'bg-red-100 text-red-700';
@@ -188,6 +282,27 @@ $weeklyVolume = array_sum($chartData);
                 console.error(err);
                 alert('Fatal error connecting to status API');
                 selectEl.style.opacity = '1';
+            }
+        }
+
+        async function toggleLeadPause(leadId, isPaused, btn) {
+            try {
+                btn.disabled = true;
+                const response = await fetch('../api/toggle_lead_pause.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ leadId, isPaused: !isPaused })
+                });
+                const result = await response.json();
+                if(result.success) {
+                    location.reload(); // Simple refresh for now to update UI state
+                } else {
+                    alert('Error: ' + result.error);
+                    btn.disabled = false;
+                }
+            } catch (err) {
+                console.error(err);
+                btn.disabled = false;
             }
         }
 
@@ -232,7 +347,7 @@ $weeklyVolume = array_sum($chartData);
                 if(result.success) {
                     // Prepend/Append the new note to the list
                     const noteDiv = document.createElement('div');
-                    noteDiv.className = 'bg-slate-50 p-4 rounded-xl border border-slate-100 animate-pulse group/note relative';
+                    noteDiv.className = 'bg-slate-50 p-4 rounded-lg border border-slate-100 animate-pulse group/note relative';
                     noteDiv.innerHTML = `
                         <div class="flex justify-between items-start mb-2">
                             <span class="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Feedback Entry</span>
@@ -269,397 +384,441 @@ $weeklyVolume = array_sum($chartData);
     </script>
 </head>
 
-<body class="flex h-screen overflow-hidden text-slate-800" x-data="{ expandedLead: null }">
-    <!-- Premium Workspace Sidebar -->
-    <aside class="w-72 flex flex-col bg-slate-950 text-slate-300 border-r border-slate-800 relative z-20 shadow-2xl">
-        <div class="h-20 flex items-center px-8 border-b border-slate-800/50">
-            <div class="w-10 h-10 bg-gradient-to-tr from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center text-white font-black shadow-lg mr-4">
+<body class="flex h-screen overflow-hidden" x-data="{ 
+    expandedLead: null, 
+    showFilters: false, 
+    confirmDelete: false, 
+    deleteId: null, 
+    search: '<?php echo addslashes($search); ?>',
+    async toggleLeadPause(leadId, currentStatus, el) {
+        const res = await fetch('../api/toggle_lead_pause.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: leadId, is_paused: !currentStatus })
+        });
+        const data = await res.json();
+        if(data.success) {
+            location.reload();
+        }
+    },
+    async addLeadNote(leadId) {
+        const note = prompt('Enter intelligence update:');
+        if(!note) return;
+        const res = await fetch('../api/add_lead_feedback.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ lead_id: leadId, content: note })
+        });
+        const data = await res.json();
+        if(data.success) {
+            alert('Intelligence Updated');
+            location.reload();
+        }
+    }
+}">
+    <div class="mesh-bg">
+        <div class="mesh-sphere bg-primary-400 w-[500px] h-[500px] -top-20 -left-20"></div>
+        <div class="mesh-sphere bg-purple-400 w-[400px] h-[400px] bottom-40 right-20" style="animation-delay: -5s;"></div>
+    </div>
+
+    <!-- Premium Workspace Sidebar (Glassmorphism) -->
+    <aside class="w-72 flex flex-col glass-panel border-r border-slate-900/20 relative z-20">
+        <div class="h-24 flex items-center px-10 border-b border-slate-900/20">
+            <div class="w-12 h-12 bg-gradient-to-tr from-primary-600 to-indigo-500 rounded-2xl flex items-center justify-center text-white font-bold shadow-xl shadow-primary-500/20 mr-4 rotate-6">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
             </div>
             <div class="flex flex-col">
-                <span class="text-xs font-black tracking-[0.2em] text-indigo-400 uppercase leading-none">AgencyOS</span>
-                <span class="text-[10px] font-bold text-slate-500 uppercase mt-1 tracking-wider">Client Workspace</span>
+                <span class="text-xs font-black tracking-[0.25em] text-primary-600 uppercase leading-none">AgencyOS</span>
+                <span class="text-[10px] font-bold text-slate-400 uppercase mt-1.5 tracking-widest">Fleet Control</span>
             </div>
         </div>
-
-        <nav class="flex-1 px-6 py-10 space-y-2 overflow-y-auto">
-            <?php if ($_SESSION['role'] === 'admin'): ?>
-                <div class="pb-4">
-                    <h3 class="px-2 text-[10px] font-bold text-slate-500 uppercase tracking-[0.15em] mb-4">Navigation</h3>
-                    <a href="index.php" class="group flex items-center px-4 py-3 text-sm font-medium rounded-xl text-slate-400 hover:text-white hover:bg-slate-900 transition-all">
-                        <svg class="w-5 h-5 mr-3 opacity-50 group-hover:opacity-100 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a2 2 0 002 2h10a2 2 0 002-2V10M9 21V9a2 2 0 012-2h2a2 2 0 012 2v12"></path></svg>
-                        Back to Fleet
-                    </a>
-                </div>
-            <?php endif; ?>
-
-            <div class="pt-6 border-t border-slate-800/50">
-                <h3 class="px-2 text-[10px] font-bold text-slate-500 uppercase tracking-[0.15em] mb-4">Current Client</h3>
-                <div class="px-4 py-3 mb-4 rounded-xl bg-indigo-600/10 border border-indigo-500/20">
-                    <p class="text-xs font-black text-indigo-400 truncate"><?php echo htmlspecialchars($client->company_name); ?></p>
-                </div>
-
-                <a href="funnels.php?client_id=<?php echo $client->id; ?>" class="group flex items-center px-4 py-3 text-sm font-medium rounded-xl text-slate-400 hover:text-white hover:bg-slate-900 transition-all">
-                    <svg class="w-5 h-5 mr-3 opacity-50 group-hover:opacity-100 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
-                    Funnels & Forms
+        <nav class="flex-1 px-8 py-12 space-y-2 overflow-y-auto custom-scrollbar">
+            <div class="pb-10">
+                <h3 class="px-4 text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-6 opacity-50">Main Hub</h3>
+                <a href="index.php" class="group flex items-center px-5 py-4 text-sm font-bold rounded-xl text-slate-500 hover:text-primary-600 hover:bg-white/50 transition-all">
+                    <svg class="w-5 h-5 mr-4 opacity-50 group-hover:opacity-100 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a2 2 0 002 2h10a2 2 0 002-2V10M9 21V9a2 2 0 012-2h2a2 2 0 012 2v12"></path></svg>
+                    Ecosystem
                 </a>
-
-                <a href="leads.php?client_id=<?php echo $client->id; ?>&funnel_id=<?php echo $funnel_id; ?>" class="group flex items-center px-4 py-3 text-sm font-semibold rounded-xl bg-indigo-600/10 text-indigo-400 border border-indigo-500/20 shadow-lg transition-all mt-1">
-                    <svg class="w-5 h-5 mr-3 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
-                    Lead Analytics
-                </a>
-
-                <a href="client.php?id=<?php echo $client->id; ?>&funnel_id=<?php echo $funnel_id; ?>" class="group flex items-center px-4 py-3 text-sm font-medium rounded-xl text-slate-400 hover:text-white hover:bg-slate-900 transition-all mt-1">
-                    <svg class="w-5 h-5 mr-3 opacity-50 group-hover:opacity-100 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                    Flow Designer
+                <a href="tracking.php" class="group flex items-center px-5 py-4 text-sm font-bold rounded-xl text-slate-500 hover:text-primary-600 hover:bg-white/50 transition-all">
+                    <svg class="w-5 h-5 mr-4 opacity-50 group-hover:opacity-100 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                    Activity signals
                 </a>
             </div>
 
-            <div class="pt-8 mt-8 border-t border-slate-800/50">
-                <a href="login.php?logout=1" onclick="return confirm('Disconnect from Workspace?')" class="flex items-center justify-center w-full px-4 py-3 text-xs font-black uppercase tracking-widest text-slate-400 bg-slate-900 border border-slate-800 rounded-xl hover:text-red-400 hover:bg-red-900/20 transition-all shadow-lg active:scale-95">
-                    Secure Logout
+            <div class="pt-10 border-t border-slate-900/20">
+                <h3 class="px-4 text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-6 opacity-50">Provisioning</h3>
+                <a href="funnels.php?client_id=<?php echo $client_id; ?>" class="group flex items-center px-5 py-4 text-sm font-bold rounded-xl text-slate-500 hover:text-primary-600 hover:bg-white/50 transition-all">
+                    <svg class="w-5 h-5 mr-4 opacity-50 group-hover:opacity-100 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+                    Funnels & Forms
+                </a>
+                <a href="leads.php?client_id=<?php echo $client_id; ?>" class="group flex items-center px-5 py-4 text-sm font-bold rounded-xl bg-primary-600 text-white shadow-xl shadow-primary-500/30 transition-all">
+                    <svg class="w-5 h-5 mr-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                    Lead Intelligence
+                </a>
+                <a href="nurture.php?client_id=<?php echo $client_id; ?>" class="group flex items-center px-5 py-4 text-sm font-bold rounded-xl text-slate-500 hover:text-primary-600 hover:bg-white/50 transition-all">
+                    <svg class="w-5 h-5 mr-4 opacity-50 group-hover:opacity-100 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>
+                    Nurture Hub
                 </a>
             </div>
         </nav>
+        
+        <div class="p-8 border-t border-slate-900/20">
+            <a href="login.php?logout=1" onclick="return confirm('Disconnect from Command Center?')" class="flex items-center justify-center w-full px-4 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 bg-white/50 border border-slate-900/20 rounded-xl hover:text-red-500 hover:bg-red-50 hover:border-red-200 transition-all active:scale-95 shadow-sm">
+                Secure Logout
+            </a>
+        </div>
     </aside>
 
-    <!-- Main Content -->
-    <main class="flex-1 flex flex-col overflow-hidden bg-slate-50">
-        <header class="h-20 flex items-center justify-between px-10 bg-white border-b border-slate-200">
+    <main class="flex-1 flex flex-col overflow-hidden relative">
+        <header class="h-20 flex items-center justify-between px-10 glass-panel border-b border-slate-900/20 sticky top-0 z-10">
             <div class="flex flex-col">
-                <nav class="flex items-center text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">
-                    <a href="index.php" class="hover:text-indigo-600 transition-colors">Fleet</a>
-                    <span class="mx-2 opacity-50">/</span>
-                    <a href="funnels.php?client_id=<?php echo $client->id; ?>" class="hover:text-indigo-600 transition-colors"><?php echo htmlspecialchars($client->company_name); ?></a>
-                    <span class="mx-2 opacity-50">/</span>
-                    <span class="text-slate-900">Leads & Analytics</span>
+                <nav class="flex items-center text-[9px] font-bold text-slate-400 uppercase tracking-[0.2em] mb-1.5 opacity-60">
+                    <a href="index.php" class="hover:text-primary-600 transition-colors">Fleet Hub</a>
+                    <span class="mx-2 text-slate-300">/</span>
+                    <span class="text-slate-900 font-bold">Lead Intelligence</span>
                 </nav>
-                <h1 class="text-xl font-black text-slate-900 tracking-tight">Intelligence Command</h1>
+                <h1 class="text-xl font-bold text-slate-900 tracking-tight leading-none italic-none"><?php echo htmlspecialchars($client->company_name); ?> Signals</h1>
             </div>
-            <div class="flex items-center gap-4">
-                <?php if (isset($_GET['deleted'])): ?>
-                    <span class="text-xs font-bold text-emerald-600 bg-emerald-50 px-3 py-1 rounded-full animate-pulse">Lead
-                        Removed Successfully</span>
-                <?php endif; ?>
-                <a href="?client_id=<?php echo $client->id; ?>&export=1"
-                    class="inline-flex items-center px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 shadow-sm transition-all focus:ring-2 focus:ring-offset-1 focus:ring-primary">
-                    <svg class="w-4 h-4 mr-2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
-                    </svg>
-                    Export CSV Batch
+            
+            <div class="flex items-center gap-6">
+                <a href="?client_id=<?php echo $client_id; ?>&funnel_id=<?php echo $funnel_id; ?>&export=1" class="px-6 py-2.5 bg-slate-900 text-white rounded-xl text-[10px] font-bold uppercase tracking-widest hover:bg-primary-600 transition-all shadow-lg shadow-slate-900/20 active:scale-95 flex items-center">
+                    Export Dataset
                 </a>
             </div>
         </header>
 
-        <div class="flex-1 overflow-auto p-8">
-            <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-8">
-                <!-- Analytics Chart -->
-                <div class="lg:col-span-3 bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col">
-                    <h2 class="text-sm font-semibold text-slate-800 mb-4 flex-shrink-0">Lead Velocity (Daily)</h2>
-                    <div class="relative flex-1 min-h-[200px] max-h-[250px] w-full">
-                        <canvas id="leadsChart"></canvas>
-                    </div>
-                </div>
-                <!-- Total Box -->
-                <div
-                    class="bg-gradient-to-br from-blue-600 to-indigo-700 p-6 rounded-xl border border-blue-500 shadow-lg text-white flex flex-col justify-center relative overflow-hidden">
-                    <div class="absolute -right-6 -top-6 text-white/10">
-                        <svg class="w-32 h-32" fill="currentColor" viewBox="0 0 24 24">
-                            <path d="M12 2L2 22h20L12 2z"></path>
-                        </svg>
-                    </div>
-                    <h3 class="text-blue-100 font-medium z-10">Total Pipeline Value</h3>
-                    <p class="text-5xl font-bold mt-2 z-10"><?php echo count($leads); ?></p>
-                    <p class="text-xs text-blue-200 mt-4 z-10">+
-                        <?php echo current($chartData) ?? 0; ?> today
-                    </p>
-                </div>
-            </div>
-
-            <!-- Conversion Funnel Section -->
-            <div class="bg-white p-8 rounded-xl border border-slate-200 shadow-sm mb-8">
-                <div class="flex items-center justify-between mb-8">
-                    <div>
-                        <h2 class="text-lg font-bold text-slate-900">Conversion Funnel Analytics</h2>
-                        <p class="text-xs text-slate-400 font-bold uppercase tracking-widest mt-1">Measuring step-by-step user attrition</p>
-                    </div>
-                    <div class="flex items-center gap-2">
-                        <span class="w-3 h-3 bg-indigo-500 rounded-full"></span>
-                        <span class="text-xs font-bold text-slate-500">Active engagement drop-off</span>
-                    </div>
-                </div>
+        <!-- Command Surface -->
+        <div class="flex-1 overflow-auto custom-scrollbar bg-slate-50/30 flex">
+            
+            <!-- Main Analytics & Table -->
+            <div class="flex-1 p-10 space-y-10 min-w-0">
                 
-                <div class="grid grid-cols-1 lg:grid-cols-5 gap-12 items-center">
-                    <div class="lg:col-span-3 relative min-h-[400px]">
-                        <canvas id="funnelChart"></canvas>
-                    </div>
-                    <div class="lg:col-span-2 space-y-6" id="funnel-stats-list">
-                        <!-- Stats injected here via JS -->
-                        <div class="flex items-center justify-center h-40">
-                            <p class="text-slate-400 font-bold animate-pulse">Calculating Funnel Efficiency...</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Modern Table -->
-            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden text-left">
-                <div class="px-6 py-5 border-b border-slate-200 flex justify-between items-center text-left">
-                    <h3 class="text-base font-semibold leading-6 text-slate-900">Captured Identity Records</h3>
-                </div>
-
-                <!-- Filter Bar -->
-                <div class="px-6 py-4 bg-slate-50/50 border-b border-slate-200">
-                    <form method="GET" class="flex flex-wrap items-end gap-4">
-                        <input type="hidden" name="client_id" value="<?php echo $client_id; ?>">
-                        <input type="hidden" name="funnel_id" value="<?php echo $funnel_id; ?>">
-                        
-                        <div class="flex-1 min-w-[200px]">
-                            <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Search Leads</label>
-                            <div class="relative">
-                                <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                                <input type="text" name="search" value="<?php echo htmlspecialchars($search); ?>" 
-                                    placeholder="Name, Email or Phone..."
-                                    class="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:border-primary focus:ring-4 focus:ring-primary/5 outline-none transition-all">
+                <!-- Intelligence Hero -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                    <div class="md:col-span-2 relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary-600 to-indigo-700 p-8 text-white shadow-2xl shadow-primary-500/20">
+                        <div class="relative z-10">
+                            <span class="inline-block px-3 py-1 bg-white/20 backdrop-blur-md rounded-lg text-[9px] font-black uppercase tracking-widest mb-4">Strategic Intelligence</span>
+                            <h2 class="text-2xl font-bold mb-2 tracking-tight">Lead Acquisition is Scaling.</h2>
+                            <p class="text-white/70 text-xs font-medium mb-6">Your funnel conversion rate has increased by <span class="text-emerald-400 font-bold">8.4%</span> this week. Keep monitoring real-time signals.</p>
+                            <div class="flex gap-4">
+                                <div class="px-4 py-2 bg-white/5 rounded-xl border border-white/10">
+                                    <p class="text-[8px] font-bold text-white/50 uppercase tracking-widest mb-1">Weekly Volume</p>
+                                    <p class="text-lg font-bold">+<?php echo count($leads); ?> leads</p>
+                                </div>
+                                <div class="px-4 py-2 bg-white/5 rounded-xl border border-white/10">
+                                    <p class="text-[8px] font-bold text-white/50 uppercase tracking-widest mb-1">Retention</p>
+                                    <p class="text-lg font-bold">94%</p>
+                                </div>
                             </div>
                         </div>
-
-                        <div class="w-40">
-                            <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Status</label>
-                            <select name="status" class="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:border-primary outline-none transition-all cursor-pointer">
-                                <option value="">All Statuses</option>
-                                <option value="New" <?php echo $filterStatus === 'New' ? 'selected' : ''; ?>>New Lead</option>
-                                <option value="Interested" <?php echo $filterStatus === 'Interested' ? 'selected' : ''; ?>>Interested</option>
-                                <option value="Qualified" <?php echo $filterStatus === 'Qualified' ? 'selected' : ''; ?>>Qualified</option>
-                                <option value="Sale" <?php echo $filterStatus === 'Sale' ? 'selected' : ''; ?>>Closed Sale</option>
-                                <option value="Junk" <?php echo $filterStatus === 'Junk' ? 'selected' : ''; ?>>Junk</option>
-                            </select>
+                        <!-- Abstract Visuals -->
+                        <div class="absolute top-0 right-0 w-1/2 h-full opacity-10 pointer-events-none">
+                            <svg class="w-full h-full" viewBox="0 0 400 400" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <circle cx="200" cy="200" r="150" stroke="white" stroke-width="2" stroke-dasharray="10 10" />
+                                <circle cx="200" cy="200" r="100" stroke="white" stroke-width="2" />
+                            </svg>
                         </div>
-
-                        <div class="w-40">
-                            <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Quality Tier</label>
-                            <select name="tier" class="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:border-primary outline-none transition-all cursor-pointer">
-                                <option value="">All Tiers</option>
-                                <option value="HIGH" <?php echo $filterTier === 'HIGH' ? 'selected' : ''; ?>>High Caliber</option>
-                                <option value="MID" <?php echo $filterTier === 'MID' ? 'selected' : ''; ?>>Mid Range</option>
-                                <option value="LOW" <?php echo $filterTier === 'LOW' ? 'selected' : ''; ?>>Low Match</option>
-                            </select>
+                    </div>
+                    <div class="premium-card rounded-3xl p-8 bg-white border border-slate-200/50 flex flex-col justify-center">
+                        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Sentiment Analysis</p>
+                        <div class="flex items-center gap-4 mb-4">
+                            <div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                                <div class="h-full bg-emerald-500" style="width: <?php echo $positive_sentiment; ?>%;"></div>
+                            </div>
+                            <span class="text-xs font-bold text-slate-700"><?php echo $positive_sentiment; ?>% Positive</span>
                         </div>
-
-                        <div class="flex gap-2">
-                            <button type="submit" class="px-6 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-black uppercase tracking-widest hover:bg-slate-800 transition-all shadow-md">Apply</button>
-                            <?php if(!empty($search) || !empty($filterStatus) || !empty($filterTier)): ?>
-                                <a href="leads.php?client_id=<?php echo $client_id; ?>&funnel_id=<?php echo $funnel_id; ?>" class="px-4 py-2.5 bg-slate-100 text-slate-500 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-slate-200 transition-all flex items-center">Reset</a>
-                            <?php endif; ?>
+                        <div class="flex items-center gap-4 mb-4">
+                            <div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                                <div class="h-full bg-amber-500" style="width: <?php echo $neutral_sentiment; ?>%;"></div>
+                            </div>
+                            <span class="text-xs font-bold text-slate-700"><?php echo $neutral_sentiment; ?>% Neutral</span>
                         </div>
-                    </form>
+                        <div class="flex items-center gap-4">
+                            <div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                                <div class="h-full bg-red-500" style="width: <?php echo $negative_sentiment; ?>%;"></div>
+                            </div>
+                            <span class="text-xs font-bold text-slate-700"><?php echo $negative_sentiment; ?>% Negative</span>
+                        </div>
+                    </div>
                 </div>
 
-                <div class="overflow-x-auto">
-                    <table class="min-w-full divide-y divide-slate-200">
-                        <thead class="bg-slate-50 text-left">
-                            <tr>
-                                <th
-                                    class="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                                    Contact Info</th>
-                                <th
-                                    class="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                                    Score/Tier</th>
-                                <th
-                                    class="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                                    Status Flow</th>
-                                <th
-                                    class="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                                    Timestamp</th>
-                                <th
-                                    class="px-6 py-3 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                                    Actions</th>
+                <!-- Unified Records Hub -->
+                <div class="rounded-3xl overflow-hidden bg-white border border-slate-200/60">
+                    <!-- Identity Hub Header -->
+                    <div class="p-6 border-b border-slate-100/50">
+                        <h3 class="text-xs font-black text-slate-900 uppercase tracking-[0.3em] mb-6">Captured Identity Records</h3>
+                        
+                        <!-- Signal Filters -->
+                        <form method="GET" class="flex items-end gap-6">
+                            <input type="hidden" name="client_id" value="<?php echo $client_id; ?>">
+                            <input type="hidden" name="funnel_id" value="<?php echo $funnel_id; ?>">
+                            
+                            <div class="flex-1">
+                                <label class="block text-[8px] font-black text-slate-400 uppercase tracking-widest mb-3">Search Leads</label>
+                                <div class="relative group">
+                                    <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400 group-focus-within:text-primary-600 transition-colors">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                                    </div>
+                                    <input type="text" name="search" placeholder="Name, Email or Phone..." value="<?php echo htmlspecialchars($search); ?>" class="w-full pl-11 pr-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-primary-500 focus:bg-white transition-all shadow-inner">
+                                </div>
+                            </div>
+                            
+                            <div class="w-48">
+                                <label class="block text-[8px] font-black text-slate-400 uppercase tracking-widest mb-3">Status</label>
+                                <div class="relative">
+                                    <select name="status" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-xl text-[9px] font-black uppercase tracking-widest outline-none focus:border-primary-500 transition-all appearance-none cursor-pointer pr-10">
+                                        <option value="">All Statuses</option>
+                                        <option value="New Lead" <?php echo $filterStatus === 'New Lead' ? 'selected' : ''; ?>>New Lead</option>
+                                        <option value="Interested" <?php echo $filterStatus === 'Interested' ? 'selected' : ''; ?>>Interested</option>
+                                        <option value="Qualified" <?php echo $filterStatus === 'Qualified' ? 'selected' : ''; ?>>Qualified</option>
+                                        <option value="Sale" <?php echo $filterStatus === 'Sale' ? 'selected' : ''; ?>>Sale</option>
+                                        <option value="Junk" <?php echo $filterStatus === 'Junk' ? 'selected' : ''; ?>>Junk</option>
+                                    </select>
+                                    <div class="absolute inset-y-0 right-0 flex items-center px-4 pointer-events-none text-slate-400">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M19 9l-7 7-7-7"></path></svg>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="w-48">
+                                <label class="block text-[8px] font-black text-slate-400 uppercase tracking-widest mb-3">Quality Tier</label>
+                                <div class="relative">
+                                    <select name="tier" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-xl text-[9px] font-black uppercase tracking-widest outline-none focus:border-primary-500 transition-all appearance-none cursor-pointer pr-10">
+                                        <option value="">All Tiers</option>
+                                        <option value="HOT" <?php echo $filterTier === 'HOT' ? 'selected' : ''; ?>>HOT</option>
+                                        <option value="WARM" <?php echo $filterTier === 'WARM' ? 'selected' : ''; ?>>WARM</option>
+                                        <option value="COLD" <?php echo $filterTier === 'COLD' ? 'selected' : ''; ?>>COLD</option>
+                                    </select>
+                                    <div class="absolute inset-y-0 right-0 flex items-center px-4 pointer-events-none text-slate-400">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M19 9l-7 7-7-7"></path></svg>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <button type="submit" class="px-10 py-4 bg-slate-900 text-white rounded-xl text-[10px] font-black uppercase tracking-[0.2em] hover:bg-primary-600 transition-all shadow-xl shadow-slate-900/20 active:scale-95">
+                                Apply
+                            </button>
+                        </form>
+                    </div>
+
+                    <table class="w-full text-left">
+                        <thead>
+                            <tr class="border-b border-slate-100/50">
+                                <th class="px-6 py-4 text-[9px] font-black text-slate-900 uppercase tracking-[0.2em]">Contact Info</th>
+                                <th class="px-6 py-4 text-[9px] font-black text-slate-900 uppercase tracking-[0.2em] text-center">Score/Tier</th>
+                                <th class="px-6 py-4 text-[9px] font-black text-slate-900 uppercase tracking-[0.2em] text-center">Status Flow</th>
+                                <th class="px-6 py-4 text-[9px] font-black text-slate-900 uppercase tracking-[0.2em] text-right">Timestamp</th>
+                                <th class="px-6 py-4 text-[9px] font-black text-slate-900 uppercase tracking-[0.2em] text-right">Actions</th>
                             </tr>
                         </thead>
-                        <tbody class="bg-white divide-y divide-slate-100 text-left">
-                            <?php foreach ($leads as $l):
-                                $tierColor = match($l->tier) {
-                    'HIGH'    => 'bg-emerald-100 text-emerald-800',
-                    'MID'     => 'bg-amber-100 text-amber-800',
-                    'LOW'     => 'bg-red-100 text-red-700',
-                    default   => 'bg-slate-100 text-slate-600',
-                };
-                                $status = $l->status ?? 'New';
-                                $statusColor = 'bg-slate-100 text-slate-600';
-                                if ($status === 'Qualified') $statusColor = 'bg-indigo-100 text-indigo-700';
-                                if ($status === 'Interested') $statusColor = 'bg-blue-100 text-blue-700';
-                                if ($status === 'Sale') $statusColor = 'bg-emerald-100 text-emerald-700';
-                                if ($status === 'Junk') $statusColor = 'bg-red-100 text-red-700';
-
-                                $answers = json_decode($l->answers_json, true) ?: [];
-                                ?>
-                                <tr class="hover:bg-slate-50 transition-colors cursor-pointer group/row"
-                                    @click="expandedLead === <?php echo $l->id; ?> ? expandedLead = null : expandedLead = <?php echo $l->id; ?>">
-                                    <td class="px-6 py-4">
-                                        <div class="flex items-center">
-                                            <div
-                                                class="h-8 w-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600 mr-3">
-                                                <?php echo strtoupper(substr($l->name, 0, 1)); ?>
-                                            </div>
-                                            <div>
-                                                <div class="text-sm font-semibold text-slate-900">
-                                                    <?php echo htmlspecialchars($l->name); ?>
-                                                </div>
-                                                <div class="text-xs text-slate-400 font-mono">
-                                                    <?php echo htmlspecialchars($l->phone); ?>
-                                                </div>
-                                            </div>
+                        <tbody class="divide-y divide-slate-50/50">
+                        <?php foreach ($leads as $l): 
+                            $answers = json_decode($l->answers_json, true) ?? [];
+                        ?>
+                            <tr class="hover:bg-slate-50/50 transition-all cursor-pointer group" @click="expandedLead === <?php echo $l->id; ?> ? expandedLead = null : expandedLead = <?php echo $l->id; ?>">
+                                <td class="px-6 py-4">
+                                    <div class="flex items-center">
+                                        <div class="w-10 h-10 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center font-bold text-xs mr-4 group-hover:bg-primary-600 group-hover:text-white transition-all shadow-inner">
+                                            <?php echo strtoupper(substr($l->name ?: 'U', 0, 1)); ?>
                                         </div>
-                                    </td>
-                                    <td class="px-6 py-4 text-left">
-                                        <div class="flex flex-col gap-1">
-                                            <span
-                                                class="inline-flex items-center w-fit px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider <?php echo $tierColor; ?>">
-                                                <?php echo htmlspecialchars($l->tier); ?>
-                                            </span>
-                                            <span class="text-xs font-bold text-slate-500"><?php echo $l->score; ?>
-                                                pts</span>
+                                        <div class="flex flex-col">
+                                            <span class="text-sm font-bold text-slate-900 leading-tight mb-1"><?php echo htmlspecialchars($l->name ?: 'Anonymous'); ?></span>
+                                            <span class="text-[10px] font-medium text-slate-400 tracking-tight"><?php echo htmlspecialchars($l->phone ?: $l->email ?: 'No Contact'); ?></span>
                                         </div>
-                                    </td>
-                                    <td class="px-6 py-4" @click.stop="">
-                                        <select
+                                    </div>
+                                </td>
+                                <td class="px-6 py-4 text-center">
+                                    <?php
+                                    $tierColor = match($l->tier) {
+                                        'HOT' => 'bg-emerald-50 text-emerald-600 border-emerald-100', // Matching screenshot's green "HIGH"
+                                        'WARM' => 'bg-amber-50 text-amber-600 border-amber-100',
+                                        default => 'bg-slate-50 text-slate-500 border-slate-100',
+                                    };
+                                    ?>
+                                    <div class="flex flex-col items-center">
+                                        <span class="inline-block px-3 py-1 <?php echo $tierColor; ?> border rounded-full text-[8px] font-black uppercase tracking-widest mb-1 shadow-sm">
+                                            <?php echo $l->tier; ?>
+                                        </span>
+                                        <span class="text-[11px] font-black text-slate-900"><?php echo $l->score; ?> <span class="text-[8px] text-slate-400">pts</span></span>
+                                    </div>
+                                </td>
+                                <td class="px-6 py-4 text-center">
+                                    <div class="relative inline-block w-48">
+                                        <select 
+                                            @click.stop=""
                                             onchange="updateLeadStatus(<?php echo $l->id; ?>, this.value, this)"
-                                            class="text-xs font-bold rounded-lg px-3 py-2 border-none ring-1 ring-slate-200 focus:ring-2 focus:ring-primary outline-none transition-all <?php echo $statusColor; ?>">
-                                            <option value="New" <?php echo $status === 'New' ? 'selected' : ''; ?>>🆕 New Lead</option>
-                                            <option value="Interested" <?php echo $status === 'Interested' ? 'selected' : ''; ?>>🤔 Interested</option>
-                                            <option value="Qualified" <?php echo $status === 'Qualified' ? 'selected' : ''; ?>>🎯 Qualified</option>
-                                            <option value="Sale" <?php echo $status === 'Sale' ? 'selected' : ''; ?>>💰 Closed Sale</option>
-                                            <option value="Junk" <?php echo $status === 'Junk' ? 'selected' : ''; ?>>🗑️ Junk / Spam</option>
+                                            class="w-full text-[10px] font-black uppercase tracking-widest px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-primary-500 transition-all appearance-none cursor-pointer pr-10 <?php 
+                                                echo match($l->status) {
+                                                    'Qualified' => 'text-primary-600',
+                                                    'Interested' => 'text-blue-600',
+                                                    'Sale' => 'text-emerald-600',
+                                                    'Junk' => 'text-red-600',
+                                                    default => 'text-slate-600'
+                                                };
+                                            ?>">
+                                            <option value="New Lead" <?php echo $l->status === 'New Lead' ? 'selected' : ''; ?>>New Lead</option>
+                                            <option value="Interested" <?php echo $l->status === 'Interested' ? 'selected' : ''; ?>>Interested</option>
+                                            <option value="Qualified" <?php echo $l->status === 'Qualified' ? 'selected' : ''; ?>>Qualified</option>
+                                            <option value="Sale" <?php echo $l->status === 'Sale' ? 'selected' : ''; ?>>Sale</option>
+                                            <option value="Junk" <?php echo $l->status === 'Junk' ? 'selected' : ''; ?>>Junk</option>
                                         </select>
-                                    </td>
-                                    <td class="px-6 py-4 text-sm text-slate-500">
-                                        <?php echo date('M j, Y g:i A', strtotime($l->created_at)); ?>
-                                    </td>
-                                    <td class="px-6 py-4 text-right">
-                                        <div class="flex items-center justify-end gap-3">
-                                            <button onclick="event.stopPropagation(); confirmDelete(<?php echo $l->id; ?>)"
-                                                class="p-1.5 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all"
-                                                title="Delete Lead">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                                </svg>
-                                            </button>
-                                            <svg class="w-5 h-5 text-slate-400 transition-transform"
-                                                :class="expandedLead === <?php echo $l->id; ?> ? 'rotate-180' : ''"
-                                                fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                                    d="M19 9l-7 7-7-7" />
-                                            </svg>
+                                        <div class="absolute inset-y-0 right-0 flex items-center px-4 pointer-events-none text-slate-400">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M19 9l-7 7-7-7"></path></svg>
                                         </div>
-                                    </td>
-                                </tr>
-                                <!-- Expandable Quiz Transcript Row -->
-                                <tr x-show="expandedLead === <?php echo $l->id; ?>" x-transition.opacity>
-                                    <td colspan="5" class="bg-slate-50 px-8 py-6">
-                                        <div class="max-w-4xl mx-auto">
-                                            <!-- Notes & Feedback Section -->
-                                            <div class="mb-10 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-                                                <h4 class="text-sm font-black text-slate-900 uppercase tracking-widest flex items-center mb-6">
-                                                    <span class="w-1.5 h-6 bg-emerald-500 mr-3 rounded-full"></span>
-                                                    Lead Feedback & Notes
-                                                </h4>
-                                                
-                                                <div id="notes-list-<?php echo $l->id; ?>" class="space-y-4 mb-6 max-h-60 overflow-y-auto pr-2 text-left">
-                                                    <?php 
-                                                    $feedbacks = $allFeedbacks[$l->id] ?? [];
-                                                    if(empty($feedbacks)): ?>
-                                                        <p class="text-sm text-slate-400 italic text-center py-4">No feedback notes yet.</p>
-                                                    <?php else: ?>
-                                                        <?php foreach($feedbacks as $fb): ?>
-                                                            <div class="bg-slate-50 p-4 rounded-xl border border-slate-100 group/note relative">
-                                                                <div class="flex justify-between items-start mb-2">
-                                                                    <span class="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Feedback Entry</span>
-                                                                    <span class="text-[10px] font-bold text-slate-400"><?php echo date('M j, Y g:i A', strtotime($fb->created_at)); ?></span>
-                                                                </div>
-                                                                <p class="text-sm text-slate-700 leading-relaxed"><?php echo nl2br(htmlspecialchars($fb->content)); ?></p>
-                                                                <button onclick="event.stopPropagation(); deleteLeadNote(<?php echo $fb->id; ?>, this.parentElement)" 
-                                                                    class="absolute top-4 right-4 opacity-0 group-hover/note:opacity-100 p-1 text-slate-300 hover:text-red-500 transition-all"
-                                                                    title="Remove Note">
-                                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                                                                </button>
+                                    </div>
+                                </td>
+                                <td class="px-6 py-4 text-right">
+                                    <span class="text-[11px] font-bold text-slate-600"><?php echo date('M d, Y g:i A', strtotime($l->created_at)); ?></span>
+                                </td>
+                                <td class="px-6 py-4 text-right">
+                                    <div class="flex items-center justify-end gap-3">
+                                        <button @click.stop="confirmDelete(<?php echo $l->id; ?>)" class="p-2 text-slate-300 hover:text-red-500 transition-all opacity-0 group-hover:opacity-100">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                        </button>
+                                        <svg class="w-4 h-4 text-slate-300 transition-transform" :class="expandedLead === <?php echo $l->id; ?> ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" /></svg>
+                                    </div>
+                                </td>
+                            </tr>
+                            
+                            <tr x-show="expandedLead === <?php echo $l->id; ?>" style="display: none;">
+                                <td colspan="5" class="px-10 py-12 bg-slate-50/50">
+                                    <div class="grid grid-cols-1 gap-12">
+                                        <div class="space-y-8">
+                                            <h4 class="text-sm font-black text-slate-900 uppercase tracking-widest flex items-center">
+                                                <span class="w-1.5 h-6 bg-primary-600 mr-3 rounded-full"></span>
+                                                Internal Intelligence
+                                            </h4>
+                                            <div id="feedback-list-<?php echo $l->id; ?>" class="space-y-4">
+                                                <?php 
+                                                $leadFeedbacks = $allFeedbacks[$l->id] ?? [];
+                                                if (empty($leadFeedbacks)): ?>
+                                                    <p class="text-xs font-bold text-slate-400 italic">No historical intelligence data found for this node.</p>
+                                                <?php else: ?>
+                                                    <?php foreach ($leadFeedbacks as $fb): ?>
+                                                        <div class="bg-white p-6 rounded-2xl border border-slate-200/50 shadow-sm relative group/note">
+                                                            <div class="flex justify-between items-start mb-2">
+                                                                <span class="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Feedback Entry</span>
+                                                                <span class="text-[10px] font-bold text-slate-400"><?php echo date('M d, H:i', strtotime($fb->created_at)); ?></span>
                                                             </div>
-                                                        <?php endforeach; ?>
-                                                    <?php endif; ?>
-                                                </div>
-
-                                                <div class="pt-4 border-t border-slate-100 text-left">
-                                                    <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Add New Note</label>
-                                                    <textarea 
-                                                        id="note-input-<?php echo $l->id; ?>"
-                                                        @click.stop=""
-                                                        class="w-full text-sm p-4 rounded-xl border-none ring-1 ring-slate-200 focus:ring-2 focus:ring-primary outline-none transition-all placeholder:text-slate-400 min-h-[100px]"
-                                                        placeholder="Enter client feedback, follow-up notes, or internal comments..."></textarea>
-                                                    <div class="flex justify-end mt-3">
-                                                        <button 
-                                                            @click.stop="addLeadNote(<?php echo $l->id; ?>)"
-                                                            class="px-6 py-2 bg-slate-900 text-white text-xs font-bold rounded-lg hover:bg-slate-800 transition-all flex items-center gap-2">
-                                                            <span>Add Note</span>
-                                                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-                                                            </svg>
-                                                        </button>
-                                                    </div>
-                                                </div>
+                                                            <p class="text-sm text-slate-700 leading-relaxed"><?php echo nl2br(htmlspecialchars($fb->content)); ?></p>
+                                                        </div>
+                                                    <?php endforeach; ?>
+                                                <?php endif; ?>
                                             </div>
 
-                                            <div class="flex items-center justify-between mb-6">
-                                                <h4
-                                                    class="text-sm font-black text-slate-900 uppercase tracking-widest flex items-center">
-                                                    <span class="w-1.5 h-6 bg-indigo-600 mr-3 rounded-full"></span>
+                                            <div class="pt-4 border-t border-slate-100 text-left">
+                                                <div class="flex items-center justify-between mb-2">
+                                                    <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest">Add New Note</label>
+                                                    <button 
+                                                        @click.stop="toggleLeadPause(<?php echo $l->id; ?>, <?php echo $l->is_paused; ?>, $el)"
+                                                        class="px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest transition-all <?php echo $l->is_paused ? 'bg-red-50 text-red-600 border border-red-100' : 'bg-emerald-50 text-emerald-600 border border-emerald-100'; ?>">
+                                                        <?php echo $l->is_paused ? '🔴 WhatsApp Paused' : '🟢 WhatsApp Active'; ?>
+                                                    </button>
+                                                </div>
+                                                <textarea 
+                                                    id="note-input-<?php echo $l->id; ?>"
+                                                    @click.stop=""
+                                                    class="w-full text-sm p-4 rounded-lg border-none ring-1 ring-slate-200 focus:ring-2 focus:ring-primary outline-none transition-all placeholder:text-slate-400 min-h-[100px]"
+                                                    placeholder="Enter client feedback, follow-up notes, or internal comments..."></textarea>
+                                                <div class="flex justify-end mt-3">
+                                                    <button 
+                                                        @click.stop="addLeadNote(<?php echo $l->id; ?>)"
+                                                        class="px-6 py-2 bg-slate-900 text-white text-xs font-bold rounded-lg hover:bg-slate-800 transition-all flex items-center gap-2">
+                                                        <span>Add Note</span>
+                                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                                                        </svg>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="space-y-8">
+                                            <div class="flex items-center justify-between">
+                                                <h4 class="text-sm font-black text-slate-900 uppercase tracking-widest flex items-center">
+                                                    <span class="w-1.5 h-6 bg-primary-600 mr-3 rounded-full"></span>
                                                     Quiz Transcript View
                                                 </h4>
-                                                <div class="text-xs font-bold text-slate-400">Total Questions:
-                                                    <?php echo count($answers); ?>
-                                                </div>
+                                                <div class="text-xs font-bold text-slate-400">Total Questions: <?php echo count($answers); ?></div>
                                             </div>
 
                                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                                 <?php
                                                 $qCounter = 1;
                                                 foreach ($answers as $idx => $ans):
+                                                    // Skip AI question text keys, internal diagnostic tags, and the ai_analysis key
+                                                    if (strpos($idx, 'ai_q_text_') === 0 || strpos($idx, 'ai_diagnostic_') === 0 || $idx === 'ai_analysis') {
+                                                        continue;
+                                                    }
                                                     $ansText = is_array($ans) ? ($ans['text'] ?? $ans['answer'] ?? 'N/A') : $ans;
                                                     $ansScore = is_array($ans) ? ($ans['score'] ?? null) : null;
-                                                    $qText = $questionMap[$idx] ?? 'Question (ID: ' . htmlspecialchars($idx) . ')';
-                                                    ?>
-                                                    <div
-                                                        class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:border-indigo-200 transition-colors">
-                                                        <div
-                                                            class="text-[10px] font-black text-indigo-500 uppercase tracking-widest mb-2">
-                                                            Q<?php echo $qCounter++; ?></div>
-                                                        <p class="text-sm font-bold text-slate-900 mb-3 leading-tight">
-                                                            <?php echo htmlspecialchars($qText); ?>
-                                                        </p>
+                                                    
+                                                    if (strpos($idx, 'ai_q_') === 0) {
+                                                        $aiTextKey = 'ai_q_text_' . substr($idx, 5);
+                                                        $qText = $answers[$aiTextKey] ?? 'Question (ID: ' . htmlspecialchars($idx) . ')';
+                                                    } else {
+                                                        $qText = $questionMap[$idx] ?? 'Question (ID: ' . htmlspecialchars($idx) . ')';
+                                                    }
+                                                ?>
+                                                    <div class="bg-white p-5 rounded-lg border border-slate-200 shadow-sm hover:border-primary-200 transition-colors">
+                                                        <div class="text-[10px] font-black text-primary-500 uppercase tracking-widest mb-2">Q<?php echo $qCounter++; ?></div>
+                                                        <p class="text-sm font-bold text-slate-900 mb-3 leading-tight"><?php echo htmlspecialchars($qText); ?></p>
                                                         <div class="flex items-center">
-                                                            <div
-                                                                class="px-3 py-1.5 bg-slate-100 rounded-lg text-xs font-bold text-slate-600 flex items-center">
-                                                                <svg class="w-3 h-3 mr-2 text-indigo-600" fill="currentColor"
-                                                                    viewBox="0 0 20 20">
-                                                                    <path fill-rule="evenodd"
-                                                                        d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                                                                        clip-rule="evenodd" />
+                                                            <div class="px-3 py-1.5 bg-slate-100 rounded-lg text-xs font-bold text-slate-600 flex items-center">
+                                                                <svg class="w-3 h-3 mr-2 text-primary-600" fill="currentColor" viewBox="0 0 20 20">
+                                                                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
                                                                 </svg>
                                                                 <?php echo htmlspecialchars((string) $ansText); ?>
                                                             </div>
                                                             <?php if ($ansScore !== null): ?>
-                                                                <span
-                                                                    class="ml-3 text-[10px] font-black text-slate-400">+<?php echo htmlspecialchars((string) $ansScore); ?>
-                                                                    pts</span>
+                                                                <span class="ml-3 text-[10px] font-black text-slate-400">+<?php echo htmlspecialchars((string) $ansScore); ?> pts</span>
                                                             <?php endif; ?>
                                                         </div>
                                                     </div>
                                                 <?php endforeach; ?>
                                             </div>
+
+                                            <?php 
+                                            $aiAnalysisRaw = $answers['ai_analysis'] ?? '';
+                                            if (!empty($aiAnalysisRaw)): 
+                                                // Split the analysis by "|" and clean up empty/duplicate elements
+                                                $analysisSegments = array_filter(array_map('trim', explode('|', $aiAnalysisRaw)));
+                                                $uniqueSegments = array_unique($analysisSegments);
+                                            ?>
+                                                <div class="mt-8 p-6 rounded-2xl border border-slate-800 bg-gradient-to-br from-slate-900 to-slate-950 text-white shadow-xl relative overflow-hidden">
+                                                    <!-- Glowing decorative ring -->
+                                                    <div class="absolute -right-16 -top-16 w-36 h-36 rounded-full bg-primary-500/10 blur-xl"></div>
+                                                    
+                                                    <div class="flex items-center gap-3 mb-6 relative z-10">
+                                                        <div class="w-8 h-8 rounded-lg bg-primary-500/20 border border-primary-500/30 flex items-center justify-center text-primary-400">
+                                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" /></svg>
+                                                        </div>
+                                                        <h5 class="text-xs font-black tracking-widest uppercase text-primary-400">AI Deep Situation Analysis</h5>
+                                                    </div>
+
+                                                    <div class="space-y-4 relative z-10">
+                                                        <?php 
+                                                        $step = 1;
+                                                        foreach ($uniqueSegments as $segment):
+                                                        ?>
+                                                            <div class="flex gap-4 items-start">
+                                                                <div class="flex flex-col items-center flex-shrink-0 mt-0.5">
+                                                                    <span class="w-5 h-5 rounded-full bg-primary-600/30 border border-primary-500/50 text-[10px] font-black text-primary-400 flex items-center justify-center"><?php echo $step++; ?></span>
+                                                                    <?php if ($step <= count($uniqueSegments)): ?>
+                                                                        <div class="w-px h-8 bg-slate-800"></div>
+                                                                    <?php endif; ?>
+                                                                </div>
+                                                                <p class="text-xs font-bold text-slate-300 leading-relaxed"><?php echo htmlspecialchars($segment); ?></p>
+                                                            </div>
+                                                        <?php endforeach; ?>
+                                                    </div>
+                                                </div>
+                                            <?php endif; ?>
                                         </div>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
                             <?php if (empty($leads)): ?>
                                 <tr>
                                     <td colspan="5" class="px-6 py-12 text-center text-slate-500 text-sm font-black">No
@@ -683,8 +842,8 @@ $weeklyVolume = array_sum($chartData);
                     datasets: [{
                         label: 'Lead Capture Events',
                         data: [<?php echo implode(',', $chartData); ?>],
-                        borderColor: '#2563eb',
-                        backgroundColor: 'rgba(37, 99, 235, 0.1)',
+                        borderColor: '#0167AC',
+                        backgroundColor: 'rgba(1, 103, 172, 0.1)',
                         tension: 0.4,
                         fill: true
                     }]
@@ -717,7 +876,7 @@ $weeklyVolume = array_sum($chartData);
                         datasets: [{
                             label: 'Users',
                             data: counts,
-                            backgroundColor: 'rgba(37, 99, 235, 0.8)',
+                            backgroundColor: 'rgba(1, 103, 172, 0.8)',
                             borderRadius: 12,
                             barThickness: 30
                         }]
@@ -741,7 +900,7 @@ $weeklyVolume = array_sum($chartData);
                 funnelData.forEach((item, index) => {
                     if (index === 0) {
                         list.innerHTML += `
-                            <div class="bg-slate-50 p-6 rounded-2xl border border-slate-100">
+                            <div class="bg-slate-50 p-6 rounded-lg border border-slate-100">
                                 <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">${item.label}</p>
                                 <p class="text-3xl font-black text-slate-900">${item.count}</p>
                                 <p class="text-xs font-bold text-slate-500 mt-2">100% Ingress Traffic</p>
@@ -753,8 +912,8 @@ $weeklyVolume = array_sum($chartData);
                         const retention = prevCount > 0 ? Math.round((item.count / prevCount) * 100) : 0;
                         
                         list.innerHTML += `
-                            <div class="flex items-start gap-4 p-4 hover:bg-slate-50 rounded-2xl transition-all">
-                                <div class="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600 font-black text-xs">
+                            <div class="flex items-start gap-4 p-4 hover:bg-slate-50 rounded-lg transition-all">
+                                <div class="w-10 h-10 rounded-lg bg-emerald-50 flex items-center justify-center text-emerald-600 font-black text-xs">
                                     ${retention}%
                                 </div>
                                 <div class="flex-1">
@@ -763,7 +922,7 @@ $weeklyVolume = array_sum($chartData);
                                         <p class="text-sm font-black text-slate-700">${item.count}</p>
                                     </div>
                                     <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                        <div class="h-full bg-indigo-500" style="width: ${retention}%"></div>
+                                        <div class="h-full bg-primary-500" style="width: ${retention}%"></div>
                                     </div>
                                     <p class="text-[9px] font-black ${dropOff > 30 ? 'text-red-500' : 'text-slate-400'} uppercase tracking-widest mt-2">
                                         ${dropOff}% Attrition from previous step

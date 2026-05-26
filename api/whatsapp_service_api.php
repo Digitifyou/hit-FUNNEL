@@ -5,7 +5,29 @@
  */
 
 class WhatsAppServiceAPI {
-    private $baseUrl = 'http://localhost:3001/api/';
+    private $baseUrl;
+    private $apiKey;
+
+    public function __construct($apiKey = null) {
+        // Full URL override (e.g., https://wa.qualifiedflow.com/api/)
+        if ($fullUrl = getenv('WA_SERVICE_URL')) {
+            $this->baseUrl = rtrim($fullUrl, '/') . '/';
+        } else {
+            // Docker/Local fallback
+            $host = getenv('WA_SERVICE_HOST') ?: 'localhost';
+            $this->baseUrl = "http://{$host}:3001/api/";
+        }
+        $this->apiKey = $apiKey;
+    }
+
+    /**
+     * Set the incoming message webhook URL
+     */
+    public function setWebhook($tenantId, $url) {
+        return $this->request("{$tenantId}/webhook", 'POST', [
+            'url' => $url
+        ]);
+    }
 
     /**
      * Check connection status and get QR if needed
@@ -25,6 +47,16 @@ class WhatsAppServiceAPI {
     }
 
     /**
+     * Broadcast a message to multiple numbers
+     */
+    public function broadcast($tenantId, $contacts, $message) {
+        return $this->request("{$tenantId}/broadcast", 'POST', [
+            'contacts' => $contacts,
+            'message' => $message
+        ]);
+    }
+
+    /**
      * Logout / Reset session
      */
     public function logout($tenantId) {
@@ -38,13 +70,19 @@ class WhatsAppServiceAPI {
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_TIMEOUT, 10);
         
+        $headers = [
+            "x-api-key: {$this->apiKey}"
+        ];
+        
         if ($method === 'POST') {
             curl_setopt($ch, CURLOPT_POST, true);
             if ($data) {
                 curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
-                curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+                $headers[] = 'Content-Type: application/json';
             }
         }
+
+        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
 
         $response = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);

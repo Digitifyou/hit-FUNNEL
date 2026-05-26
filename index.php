@@ -86,7 +86,8 @@
             logoUrl: <?php echo json_encode($clientData->logo_url); ?>,
             pixelId: <?php echo json_encode($clientData->meta_pixel_id); ?>,
             waNumber: <?php echo json_encode($clientData->whatsapp_number); ?>,
-            moduleType: <?php echo json_encode($clientData->module_type ?? 'chat'); ?>
+            moduleType: <?php echo json_encode($clientData->module_type ?? 'chat'); ?>,
+            aiEnabled: <?php echo intval($clientData->ai_enabled ?? 0); ?>
         };
 
         // --- SESSION AND TRACKING INITIALIZATION ---
@@ -136,7 +137,7 @@
     <!-- Dynamic Top Banner — brand-colored -->
     <?php if (!empty($clientData->offer_banner_text)): ?>
     <div class="w-full text-white text-[11px] font-black uppercase tracking-widest text-center py-2.5 flex items-center justify-center gap-2 relative z-50"
-         style="background: linear-gradient(90deg, var(--primary-color), color-mix(in srgb, var(--primary-color) 70%, #7c3aed)); box-shadow: 0 2px 16px var(--primary-glow);">
+         style="background: linear-gradient(90deg, var(--primary-color), color-mix(in srgb, var(--primary-color) 70%, #014573)); box-shadow: 0 2px 16px var(--primary-glow);">
         <span class="relative flex h-2 w-2">
             <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
             <span class="relative inline-flex rounded-full h-2 w-2 bg-white"></span>

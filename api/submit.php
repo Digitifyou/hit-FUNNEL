@@ -58,14 +58,14 @@ if ($funnel_id === 0 && !empty($data['funnelSlug'])) {
 
 try {
     // 2. Fetch the specific tenant's tracking tokens securely from DB
-    $stmt = $pdo->prepare("SELECT meta_pixel_id, meta_capi_token, notification_email, company_name, brand_color FROM clients WHERE id = ?");
+    $stmt = $pdo->prepare("SELECT meta_pixel_id, meta_capi_token, notification_email, company_name, brand_color, whatsapp_number, wa_api_key, wa_tenant_id FROM clients WHERE id = ?");
     $stmt->execute([$client_id]);
     $clientDetails = $stmt->fetch(PDO::FETCH_ASSOC);
 
     // If client ID is invalid or deleted, fallback to the first active client to prevent foreign key constraint fails
     if (!$clientDetails) {
         error_log("Invalid client ID ($client_id) received in submit.php. Falling back to first available client.");
-        $fallbackStmt = $pdo->query("SELECT id, meta_pixel_id, meta_capi_token, notification_email, company_name, brand_color FROM clients WHERE status = 'active' ORDER BY id ASC LIMIT 1");
+        $fallbackStmt = $pdo->query("SELECT id, meta_pixel_id, meta_capi_token, notification_email, company_name, brand_color, whatsapp_number, wa_api_key, wa_tenant_id FROM clients WHERE status = 'active' ORDER BY id ASC LIMIT 1");
         $clientDetails = $fallbackStmt->fetch(PDO::FETCH_ASSOC);
         if ($clientDetails) {
             $client_id = $clientDetails['id'];
@@ -85,12 +85,23 @@ try {
     // 3. Save Lead to MySQL Database
     $insertStmt = $pdo->prepare("INSERT INTO leads (client_id, funnel_id, name, email, phone, score, tier, intent, answers_json, utm_source, utm_medium, utm_campaign, landing_url, referrer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
 
+    // Format WhatsApp Number (Robust detection)
+    $whatsapp_number = preg_replace('/[^0-9]/', '', $data['whatsapp'] ?? '');
+    
+    // Remove any leading zeroes (handles '09600262531' or '00919600262531')
+    $whatsapp_number = ltrim($whatsapp_number, '0');
+    
+    // If it's a 10-digit number without a country code, prepend 91 (India)
+    if (strlen($whatsapp_number) === 10) {
+        $whatsapp_number = '91' . $whatsapp_number;
+    }
+
     $insertStmt->execute([
         $client_id,
         $funnel_id,
         $data['fname'] ?? '',
         $data['email'],
-        $data['whatsapp'] ?? '',
+        $whatsapp_number,
         intval($data['score'] ?? 0),
         $data['tier'] ?? 'UNKNOWN',
         $leadIntent,
@@ -101,96 +112,140 @@ try {
         $data['urlData']['landing_url'] ?? '',
         $data['urlData']['referrer'] ?? ''
     ]);
+    
+    $lead_id = $pdo->lastInsertId();
 
-    // 4. Send Email Notification if configured
-    if (!empty($NOTIFY_EMAIL)) {
-        $subject = "🔥 New Lead Captured: " . ($data['fname'] ?? 'Someone') . " - " . $COMPANY_NAME;
+    $is_stress_test = isset($data['is_stress_test']) && $data['is_stress_test'] === true;
 
-        $brandColor = $clientDetails['brand_color'] ?? '#2563eb';
-        $answers_html = "";
-        if (isset($data['answers']) && is_array($data['answers'])) {
-            $qStmt = $pdo->prepare("SELECT id, question_text FROM questions WHERE client_id = ?");
-            $qStmt->execute([$client_id]);
-            $questions = $qStmt->fetchAll(PDO::FETCH_KEY_PAIR);
+    // 4. Send Notifications (Email & WhatsApp Insight)
+    $questions = [];
+    if (isset($data['answers']) && is_array($data['answers'])) {
+        $qStmt = $pdo->prepare("SELECT id, question_text FROM questions WHERE client_id = ?");
+        $qStmt->execute([$client_id]);
+        $questions = $qStmt->fetchAll(PDO::FETCH_KEY_PAIR);
+    }
 
-            foreach ($data['answers'] as $qId => $answer) {
-                $dbId = str_replace('q_', '', $qId);
-                $questionText = $questions[$dbId] ?? "Question $qId";
-                $answers_html .= "
-                    <div style='margin-bottom: 20px; padding: 15px; background-color: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0;'>
-                        <p style='margin: 0 0 8px 0; font-size: 12px; font-weight: 800; color: $brandColor; text-transform: uppercase; letter-spacing: 0.05em;'>Question</p>
-                        <p style='margin: 0 0 12px 0; font-size: 15px; font-weight: 700; color: #1e293b; line-height: 1.4;'>$questionText</p>
-                        <p style='margin: 0; font-size: 14px; color: #475569;'><span style='display: inline-block; padding: 4px 12px; background-color: #fff; border: 1px solid #cbd5e1; border-radius: 8px; font-weight: 600;'>$answer</span></p>
-                    </div>";
+    if (!$is_stress_test) {
+        if (!empty($NOTIFY_EMAIL)) {
+            $subject = "🔥 New Lead Captured: " . ($data['fname'] ?? 'Someone') . " - " . $COMPANY_NAME;
+
+            $brandColor = $clientDetails['brand_color'] ?? '#2563eb';
+            $answers_html = "";
+            if (isset($data['answers']) && is_array($data['answers'])) {
+
+                foreach ($data['answers'] as $qId => $answer) {
+                    $dbId = str_replace('q_', '', $qId);
+                    $questionText = $questions[$dbId] ?? "Question $qId";
+                    $answers_html .= "
+                        <div style='margin-bottom: 20px; padding: 15px; background-color: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0;'>
+                            <p style='margin: 0 0 8px 0; font-size: 12px; font-weight: 800; color: $brandColor; text-transform: uppercase; letter-spacing: 0.05em;'>Question</p>
+                            <p style='margin: 0 0 12px 0; font-size: 15px; font-weight: 700; color: #1e293b; line-height: 1.4;'>$questionText</p>
+                            <p style='margin: 0; font-size: 14px; color: #475569;'><span style='display: inline-block; padding: 4px 12px; background-color: #fff; border: 1px solid #cbd5e1; border-radius: 8px; font-weight: 600;'>$answer</span></p>
+                        </div>";
+                }
             }
-        }
 
-        $body = "
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <style>
-                body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; line-height: 1.6; color: #334155; margin: 0; padding: 0; }
-                .container { max-width: 600px; margin: 0 auto; padding: 40px 20px; }
-                .header { background-color: $brandColor; padding: 40px; border-radius: 24px 24px 0 0; text-align: center; }
-                .content { background: #ffffff; padding: 40px; border: 1px solid #e2e8f0; border-top: none; border-radius: 0 0 24px 24px; }
-                .badge { display: inline-block; padding: 6px 16px; border-radius: 100px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
-                .badge-success { background-color: #dcfce7; color: #166534; }
-                .btn { display: inline-block; padding: 16px 32px; background-color: $brandColor; color: #ffffff !important; text-decoration: none; border-radius: 16px; font-weight: 700; margin-top: 20px; }
-            </style>
-        </head>
-        <body style='background-color: #f1f5f9;'>
-            <div class='container'>
-                <div class='header'>
-                    <h1 style='color: #ffffff; margin: 0; font-size: 24px; font-weight: 800;'>🔥 New High-Intent Lead</h1>
-                    <p style='color: rgba(255,255,255,0.8); margin: 10px 0 0 0; font-weight: 500;'>Captured via $COMPANY_NAME</p>
-                </div>
-                <div class='content'>
-                    <h2 style='margin: 0 0 24px 0; font-size: 18px; font-weight: 800; color: #0f172a;'>Lead Identity Information</h2>
-                    <table style='width: 100%; border-collapse: collapse; margin-bottom: 30px;'>
-                        <tr>
-                            <td style='padding: 12px 0; border-bottom: 1px solid #f1f5f9; color: #64748b; font-size: 14px; font-weight: 600;'>Full Name</td>
-                            <td style='padding: 12px 0; border-bottom: 1px solid #f1f5f9; color: #0f172a; font-weight: 700; text-align: right;'>" . ($data['fname'] ?? 'Not provided') . "</td>
-                        </tr>
-                        <tr>
-                            <td style='padding: 12px 0; border-bottom: 1px solid #f1f5f9; color: #64748b; font-size: 14px; font-weight: 600;'>Email Address</td>
-                            <td style='padding: 12px 0; border-bottom: 1px solid #f1f5f9; color: #0f172a; font-weight: 700; text-align: right;'>" . ($data['email'] ?? 'Not provided') . "</td>
-                        </tr>
-                        <tr>
-                            <td style='padding: 12px 0; border-bottom: 1px solid #f1f5f9; color: #64748b; font-size: 14px; font-weight: 600;'>Phone / WhatsApp</td>
-                            <td style='padding: 12px 0; border-bottom: 1px solid #f1f5f9; color: #0f172a; font-weight: 700; text-align: right;'>" . ($data['whatsapp'] ?? 'Not provided') . "</td>
-                        </tr>
-                        <tr>
-                            <td style='padding: 12px 0; border-bottom: 1px solid #f1f5f9; color: #64748b; font-size: 14px; font-weight: 600;'>Qualification Tier</td>
-                            <td style='padding: 12px 0; border-bottom: 1px solid #f1f5f9; text-align: right;'><span class='badge badge-success'>" . ($data['tier'] ?? 'UNKNOWN') . "</span></td>
-                        </tr>
-                        <tr>
-                            <td style='padding: 12px 0; color: #64748b; font-size: 14px; font-weight: 600;'>Quiz Score</td>
-                            <td style='padding: 12px 0; color: $brandColor; font-weight: 800; text-align: right;'>" . ($data['score'] ?? 0) . " pts</td>
-                        </tr>
-                    </table>
+            $body = "
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <style>
+                    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; line-height: 1.6; color: #334155; margin: 0; padding: 0; }
+                    .container { max-width: 600px; margin: 0 auto; padding: 40px 20px; }
+                    .header { background-color: $brandColor; padding: 40px; border-radius: 24px 24px 0 0; text-align: center; }
+                    .content { background: #ffffff; padding: 40px; border: 1px solid #e2e8f0; border-top: none; border-radius: 0 0 24px 24px; }
+                    .badge { display: inline-block; padding: 6px 16px; border-radius: 100px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
+                    .badge-success { background-color: #dcfce7; color: #166534; }
+                    .btn { display: inline-block; padding: 16px 32px; background-color: $brandColor; color: #ffffff !important; text-decoration: none; border-radius: 16px; font-weight: 700; margin-top: 20px; }
+                </style>
+            </head>
+            <body style='background-color: #f1f5f9;'>
+                <div class='container'>
+                    <div class='header'>
+                        <h1 style='color: #ffffff; margin: 0; font-size: 24px; font-weight: 800;'>🔥 New High-Intent Lead</h1>
+                        <p style='color: rgba(255,255,255,0.8); margin: 10px 0 0 0; font-weight: 500;'>Captured via $COMPANY_NAME</p>
+                    </div>
+                    <div class='content'>
+                        <h2 style='margin: 0 0 24px 0; font-size: 18px; font-weight: 800; color: #0f172a;'>Lead Identity Information</h2>
+                        <table style='width: 100%; border-collapse: collapse; margin-bottom: 30px;'>
+                            <tr>
+                                <td style='padding: 12px 0; border-bottom: 1px solid #f1f5f9; color: #64748b; font-size: 14px; font-weight: 600;'>Full Name</td>
+                                <td style='padding: 12px 0; border-bottom: 1px solid #f1f5f9; color: #0f172a; font-weight: 700; text-align: right;'>" . ($data['fname'] ?? 'Not provided') . "</td>
+                            </tr>
+                            <tr>
+                                <td style='padding: 12px 0; border-bottom: 1px solid #f1f5f9; color: #64748b; font-size: 14px; font-weight: 600;'>Email Address</td>
+                                <td style='padding: 12px 0; border-bottom: 1px solid #f1f5f9; color: #0f172a; font-weight: 700; text-align: right;'>" . ($data['email'] ?? 'Not provided') . "</td>
+                            </tr>
+                            <tr>
+                                <td style='padding: 12px 0; border-bottom: 1px solid #f1f5f9; color: #64748b; font-size: 14px; font-weight: 600;'>Phone / WhatsApp</td>
+                                <td style='padding: 12px 0; border-bottom: 1px solid #f1f5f9; color: #0f172a; font-weight: 700; text-align: right;'>" . ($data['whatsapp'] ?? 'Not provided') . "</td>
+                            </tr>
+                            <tr>
+                                <td style='padding: 12px 0; border-bottom: 1px solid #f1f5f9; color: #64748b; font-size: 14px; font-weight: 600;'>Qualification Tier</td>
+                                <td style='padding: 12px 0; border-bottom: 1px solid #f1f5f9; text-align: right;'><span class='badge badge-success'>" . ($data['tier'] ?? 'UNKNOWN') . "</span></td>
+                            </tr>
+                            <tr>
+                                <td style='padding: 12px 0; color: #64748b; font-size: 14px; font-weight: 600;'>Quiz Score</td>
+                                <td style='padding: 12px 0; color: $brandColor; font-weight: 800; text-align: right;'>" . ($data['score'] ?? 0) . " pts</td>
+                            </tr>
+                        </table>
 
-                    <h2 style='margin: 40px 0 20px 0; font-size: 18px; font-weight: 800; color: #0f172a;'>Quiz Insight Transcript</h2>
-                    $answers_html
+                        <h2 style='margin: 40px 0 20px 0; font-size: 18px; font-weight: 800; color: #0f172a;'>Quiz Insight Transcript</h2>
+                        $answers_html
 
-                    <div style='text-align: center; margin-top: 40px; padding-top: 30px; border-top: 1px solid #e2e8f0;'>
-                        <a href='http://" . $_SERVER['HTTP_HOST'] . "/admin/' class='btn'>Access Full CRM Analytics</a>
-                        <p style='margin-top: 20px; font-size: 12px; color: #94a3b8;'>This notification was sent automatically by QualifiedFlow. Reach out to your account manager for support.</p>
+                        <div style='text-align: center; margin-top: 40px; padding-top: 30px; border-top: 1px solid #e2e8f0;'>
+                            <a href='http://" . $_SERVER['HTTP_HOST'] . "/admin/' class='btn'>Access Full CRM Analytics</a>
+                            <p style='margin-top: 20px; font-size: 12px; color: #94a3b8;'>This notification was sent automatically by QualifiedFlow. Reach out to your account manager for support.</p>
+                        </div>
                     </div>
                 </div>
-            </div>
-        </body>
-        </html>";
+            </body>
+            </html>";
 
-        $headers = "From: AgencyOS Notifications <noreply@" . $_SERVER['HTTP_HOST'] . ">\r\n";
-        $headers .= "Reply-To: " . ($data['email'] ?? 'noreply@agencyos.com') . "\r\n";
-        $headers .= "X-Mailer: PHP/" . phpversion();
+            $headers = "From: AgencyOS Notifications <noreply@" . $_SERVER['HTTP_HOST'] . ">\r\n";
+            $headers .= "Reply-To: " . ($data['email'] ?? 'noreply@agencyos.com') . "\r\n";
+            $headers .= "X-Mailer: PHP/" . phpversion();
 
-        require_once 'mailer.php';
-        $mailSent = send_smtp_email($NOTIFY_EMAIL, $subject, $body);
+            require_once 'mailer.php';
+            $mailSent = send_smtp_email($NOTIFY_EMAIL, $subject, $body);
 
-        // Debug Log (Development)
-        file_put_contents(__DIR__ . '/mail_log.txt', date('[Y-m-d H:i:s] ') . "Mail to $NOTIFY_EMAIL: " . ($mailSent ? "SUCCESS" : "FAILED") . "\n", FILE_APPEND);
+            // Debug Log (Development)
+            file_put_contents(__DIR__ . '/mail_log.txt', date('[Y-m-d H:i:s] ') . "Mail to $NOTIFY_EMAIL: " . ($mailSent ? "SUCCESS" : "FAILED") . "\n", FILE_APPEND);
+        }
+
+        // WhatsApp Admin Insight Notification
+        $ADMIN_WHATSAPP = $clientDetails['whatsapp_number'] ?? '';
+        $WA_API_KEY = $clientDetails['wa_api_key'] ?? '';
+        $WA_TENANT_ID = $clientDetails['wa_tenant_id'] ?? '';
+
+        if (!empty($ADMIN_WHATSAPP) && !empty($WA_API_KEY) && !empty($WA_TENANT_ID)) {
+            require_once 'whatsapp_service_api.php';
+            $waApiAdmin = new WhatsAppServiceAPI($WA_API_KEY);
+            
+            $waMsg = "🔥 *New Lead Alert: " . $COMPANY_NAME . "*\n\n";
+            $waMsg .= "👤 *Name:* " . ($data['fname'] ?? 'Not provided') . "\n";
+            $waMsg .= "📞 *Phone:* " . ($data['whatsapp'] ?? 'Not provided') . "\n";
+            $waMsg .= "📧 *Email:* " . ($data['email'] ?? 'Not provided') . "\n";
+            $waMsg .= "🎯 *Tier:* " . ($data['tier'] ?? 'UNKNOWN') . " (" . ($data['score'] ?? 0) . " pts)\n\n";
+            $waMsg .= "💡 *Quiz Insights:*\n";
+            
+            if (isset($data['answers']) && is_array($data['answers'])) {
+                foreach ($data['answers'] as $qId => $answer) {
+                    $dbId = str_replace('q_', '', $qId);
+                    $questionText = $questions[$dbId] ?? "Question $qId";
+                    $waMsg .= "❓ _$questionText_\n👉 *$answer*\n\n";
+                }
+            }
+            
+            $waMsg .= "Access CRM for full details.";
+            
+            // Format admin number
+            $admin_number = preg_replace('/[^0-9]/', '', $ADMIN_WHATSAPP);
+            $admin_number = ltrim($admin_number, '0');
+            if (strlen($admin_number) === 10) $admin_number = '91' . $admin_number;
+            
+            $waApiAdmin->sendMessage($WA_TENANT_ID, $admin_number, $waMsg);
+        }
     }
 
     // 5. (Optional) Fire Meta CAPI Event if Token Exists
@@ -199,7 +254,6 @@ try {
     }
 
     // 5. Success
-    $lead_id = $pdo->lastInsertId();
     enrollLeadInWhatsAppSequence($pdo, $lead_id, $client_id, $leadIntent);
 
     echo json_encode([
@@ -245,8 +299,8 @@ function enrollLeadInWhatsAppSequence($pdo, $leadId, $clientId, $intent = 'ALL')
             if ($step) {
                 // Add to queue
                 $nextRun = date('Y-m-d H:i:s', strtotime("+{$step->delay_minutes} minutes"));
-                $ins = $pdo->prepare("INSERT INTO wa_nurture_queue (lead_id, sequence_id, current_step_id, next_run_at) VALUES (?, ?, ?, ?)");
-                $ins->execute([$leadId, $sequence->id, $step->id, $nextRun]);
+                $ins = $pdo->prepare("INSERT INTO wa_nurture_queue (client_id, lead_id, sequence_id, current_step_id, next_run_at) VALUES (?, ?, ?, ?, ?)");
+                $ins->execute([$clientId, $leadId, $sequence->id, $step->id, $nextRun]);
             }
         }
     } catch (Exception $e) {

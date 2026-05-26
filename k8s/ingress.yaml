@@ -10,11 +10,11 @@ metadata:
 spec:
   tls:
   - hosts:
-    - app.qualifiedflow.com
-    - wa-api.qualifiedflow.com
+    - review.qualifiedflow.com
+    - wa.qualifiedflow.com
     secretName: quiz-funnel-tls
   rules:
-  - host: app.qualifiedflow.com
+  - host: review.qualifiedflow.com
     http:
       paths:
       - path: /
@@ -24,7 +24,7 @@ spec:
             name: php-app-service
             port:
               number: 80
-  - host: wa-api.qualifiedflow.com
+  - host: wa.qualifiedflow.com
     http:
       paths:
       - path: /

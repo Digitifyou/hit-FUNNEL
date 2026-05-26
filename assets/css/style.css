@@ -4,11 +4,11 @@
    ============================================= */
 
 :root {
-    --primary-color: #2563eb;
-    --primary-hover: #1d4ed8;
-    --primary-glow: rgba(37, 99, 235, 0.25);
-    --primary-soft: rgba(37, 99, 235, 0.08);
-    --primary-mid:  rgba(37, 99, 235, 0.15);
+    --primary-color: #0167AC;
+    --primary-hover: #01558e;
+    --primary-glow: rgba(1, 103, 172, 0.25);
+    --primary-soft: rgba(1, 103, 172, 0.08);
+    --primary-mid:  rgba(1, 103, 172, 0.15);
 
     --ai-bubble: #ffffff;
     --user-bubble: var(--primary-color);
@@ -67,7 +67,7 @@ body {
 }
 
 .mesh-1 { width: 600px; height: 600px; background: var(--primary-glow); top: -200px; left: -100px; animation-duration: 25s; }
-.mesh-2 { width: 500px; height: 500px; background: color-mix(in srgb, var(--primary-color) 20%, #a78bfa); bottom: -100px; right: -100px; animation-duration: 30s; animation-delay: -5s; }
+.mesh-2 { width: 500px; height: 500px; background: color-mix(in srgb, var(--primary-color) 20%, color-mix(in srgb, var(--primary-color) 30%, #3899ce)); bottom: -100px; right: -100px; animation-duration: 30s; animation-delay: -5s; }
 .mesh-3 { width: 400px; height: 400px; background: var(--primary-soft); top: 20%; right: 10%; animation-duration: 22s; animation-delay: -12s; }
 
 @keyframes meshFlow {
@@ -116,7 +116,7 @@ body {
     position: absolute;
     top: 0; left: 0; right: 0;
     height: 3px;
-    background: linear-gradient(90deg, var(--primary-color), color-mix(in srgb, var(--primary-color) 60%, #a78bfa));
+    background: linear-gradient(90deg, var(--primary-color), color-mix(in srgb, var(--primary-color) 60%, color-mix(in srgb, var(--primary-color) 30%, #3899ce)));
     border-radius: 0 0 2px 2px;
 }
 
@@ -206,7 +206,7 @@ body {
 
 .progress-fill-small {
     height: 100%;
-    background: linear-gradient(90deg, var(--primary-color), color-mix(in srgb, var(--primary-color) 70%, #a78bfa));
+    background: linear-gradient(90deg, var(--primary-color), color-mix(in srgb, var(--primary-color) 70%, color-mix(in srgb, var(--primary-color) 30%, #3899ce)));
     border-radius: var(--radius-full);
     transition: width 0.5s cubic-bezier(0.16, 1, 0.3, 1);
     box-shadow: 2px 0 8px var(--primary-glow);
@@ -292,7 +292,7 @@ body {
 
 /* User bubble: solid brand color + glow */
 .user-message .msg-bubble {
-    background: linear-gradient(135deg, var(--primary-color), color-mix(in srgb, var(--primary-color) 80%, #7c3aed));
+    background: linear-gradient(135deg, var(--primary-color), color-mix(in srgb, var(--primary-color) 80%, color-mix(in srgb, var(--primary-color) 60%, #014573)));
     color: white;
     border-bottom-right-radius: 3px;
     box-shadow: 0 4px 20px var(--primary-glow);
@@ -376,7 +376,7 @@ body {
 
 /* START CTA: brand gradient + pulse glow */
 .btn-primary {
-    background: linear-gradient(135deg, var(--primary-color), color-mix(in srgb, var(--primary-color) 75%, #7c3aed));
+    background: linear-gradient(135deg, var(--primary-color), color-mix(in srgb, var(--primary-color) 75%, color-mix(in srgb, var(--primary-color) 60%, #014573)));
     color: white;
     box-shadow: 0 6px 24px var(--primary-glow), 0 1px 0 rgba(255,255,255,0.15) inset;
     transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
@@ -445,7 +445,7 @@ body {
     content: '';
     position: absolute;
     inset: 0;
-    background: linear-gradient(135deg, var(--primary-color), color-mix(in srgb, var(--primary-color) 75%, #7c3aed));
+    background: linear-gradient(135deg, var(--primary-color), color-mix(in srgb, var(--primary-color) 75%, color-mix(in srgb, var(--primary-color) 60%, #014573)));
     transform: scaleX(0);
     transform-origin: left;
     transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
@@ -711,7 +711,7 @@ body {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    background: linear-gradient(135deg, var(--primary-soft), rgba(167,139,250,0.07));
+    background: linear-gradient(135deg, var(--primary-soft), rgba(1, 103, 172, 0.07));
     border: 1.5px solid color-mix(in srgb, var(--primary-color) 30%, transparent);
     border-radius: var(--radius-full);
     padding: 0.5rem 1rem;
@@ -745,7 +745,7 @@ body {
 /* Brand gradient line at top of offer card */
 .offer-card-accent {
     height: 4px;
-    background: linear-gradient(90deg, var(--primary-color), color-mix(in srgb, var(--primary-color) 60%, #a78bfa));
+    background: linear-gradient(90deg, var(--primary-color), color-mix(in srgb, var(--primary-color) 60%, color-mix(in srgb, var(--primary-color) 30%, #3899ce)));
     border-radius: var(--radius-full) var(--radius-full) 0 0;
     margin-bottom: 1.5rem;
 }

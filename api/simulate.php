@@ -10,27 +10,49 @@ require_once 'db.php';
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Simulation Suite | QualifiedFlow</title>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800;900&display=swap" rel="stylesheet">
-    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Outfit', 'sans-serif'] },
+                    colors: { 
+                        primary: {
+                            50: '#f0f7fb',
+                            100: '#e0eff7',
+                            200: '#b8d9ed',
+                            300: '#7bbbe0',
+                            400: '#3899ce',
+                            500: '#0167AC',
+                            600: '#01558e',
+                            700: '#014573',
+                            800: '#013a5f',
+                            900: '#023151',
+                            DEFAULT: '#0167AC'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
     <style>
-        body { font-family: 'Outfit', sans-serif; }
         .glass { background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(10px); }
     </style>
 </head>
-<body class="bg-[#f0f2f5] min-h-screen flex items-center justify-center p-6 text-slate-900">
-    <div class="max-w-2xl w-full bg-white rounded-[3rem] shadow-2xl overflow-hidden border border-white">
+<body class="bg-[#f8fafc] min-h-screen flex items-center justify-center p-6 text-slate-900">
+    <div class="max-w-2xl w-full bg-white rounded-[3rem] shadow-2xl overflow-hidden border border-slate-100">
         <!-- Header -->
-        <div class="bg-indigo-600 p-12 text-center text-white relative overflow-hidden">
-            <div class="absolute -top-24 -right-24 w-64 h-64 bg-indigo-500 rounded-full opacity-50 blur-3xl"></div>
-            <div class="absolute -bottom-24 -left-24 w-64 h-64 bg-purple-500 rounded-full opacity-50 blur-3xl"></div>
+        <div class="bg-primary p-12 text-center text-white relative overflow-hidden">
+            <div class="absolute -top-24 -right-24 w-64 h-64 bg-white/10 rounded-full opacity-50 blur-3xl"></div>
+            <div class="absolute -bottom-24 -left-24 w-64 h-64 bg-primary-600 rounded-full opacity-50 blur-3xl"></div>
             
             <div class="relative z-10">
-                <div class="w-16 h-16 bg-white/20 backdrop-blur-xl rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-xl">
+                <div class="w-16 h-16 bg-white/20 backdrop-blur-xl rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-xl border border-white/20">
                     <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
                     </svg>
                 </div>
                 <h1 class="text-3xl font-black tracking-tight uppercase tracking-[0.1em]">Simulation Suite</h1>
-                <p class="text-indigo-100 font-bold mt-2 uppercase text-[10px] tracking-widest">Verify Activity Tracking & Conversion Logic</p>
+                <p class="text-white/80 font-bold mt-2 uppercase text-[10px] tracking-widest">Verify Activity Tracking & Conversion Logic</p>
             </div>
         </div>
 
@@ -38,12 +60,12 @@ require_once 'db.php';
         <div class="p-12 space-y-10">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <!-- Action 1: Page View -->
-                <button onclick="simulatePageView()" class="group flex flex-col p-8 bg-slate-50 border-2 border-slate-100 rounded-[2.5rem] hover:border-indigo-600 hover:bg-white transition-all text-left shadow-sm hover:shadow-xl active:scale-95">
-                    <div class="w-12 h-12 bg-white rounded-[1.2rem] flex items-center justify-center text-indigo-600 mb-6 shadow-md transition-transform group-hover:rotate-12">
+                <button onclick="simulatePageView()" class="group flex flex-col p-8 bg-slate-50 border-2 border-slate-100 rounded-[2.5rem] hover:border-primary-600 hover:bg-white transition-all text-left shadow-sm hover:shadow-xl active:scale-95">
+                    <div class="w-12 h-12 bg-white rounded-[1.2rem] flex items-center justify-center text-primary-600 mb-6 shadow-md transition-transform group-hover:rotate-12">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
                     </div>
                     <span class="text-xs font-black text-slate-400 uppercase tracking-widest mb-1">Step 1</span>
-                    <span class="text-lg font-black text-slate-900 group-hover:text-indigo-600 transition-colors">Log Page View</span>
+                    <span class="text-lg font-black text-slate-900 group-hover:text-primary-600 transition-colors">Log Page View</span>
                     <p class="text-[10px] font-medium text-slate-400 mt-2 uppercase tracking-wide">Creates a new session record</p>
                 </button>
 
@@ -90,7 +112,7 @@ require_once 'db.php';
         <!-- Footer -->
         <div class="px-12 py-8 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
             <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">QualifiedFlow Diagnostic Engine v1.0</p>
-            <a href="../admin/tracking.php" class="text-xs font-black text-indigo-600 hover:text-indigo-800 transition-all uppercase tracking-widest flex items-center">
+            <a href="../admin/tracking.php" class="text-xs font-black text-primary-600 hover:text-primary-800 transition-all uppercase tracking-widest flex items-center">
                 Go to Live Feed
                 <svg class="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M17 8l4 4m0 0l-4 4m4-4H3"></path></svg>
             </a>
@@ -104,7 +126,7 @@ require_once 'db.php';
 
         function log(msg, type = 'info') {
             const time = new Date().toLocaleTimeString();
-            const color = type === 'error' ? 'text-red-400' : (type === 'success' ? 'text-emerald-400' : 'text-indigo-300');
+            const color = type === 'error' ? 'text-red-400' : (type === 'success' ? 'text-emerald-400' : 'text-primary-300');
             const newLine = document.createElement('p');
             newLine.className = color + ' tracking-tight';
             newLine.innerHTML = `<span class="opacity-30 mr-2">[${time}]</span> <span class="uppercase font-black text-[9px] mr-2">${type}:</span> ${msg}`;

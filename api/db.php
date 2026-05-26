@@ -2,6 +2,19 @@
 // CONFIG: SAAS DATABASE CONNECTION
 // ==========================================
 date_default_timezone_set('Asia/Kolkata');
+
+// Load .env for local dev (PHP 7 compatible)
+$_envFile = __DIR__ . '/../.env';
+if (file_exists($_envFile)) {
+    foreach (file($_envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $_line) {
+        $_line = trim($_line);
+        if ($_line === '' || $_line[0] === '#' || strpos($_line, '=') === false) continue;
+        putenv($_line);
+        list($_k, $_v) = explode('=', $_line, 2);
+        $_ENV[trim($_k)] = trim($_v);
+    }
+}
+unset($_envFile, $_line, $_k, $_v);
 // Note: You must run the `database.sql` script in your MySQL server first.
 // Then, update these credentials to match your local or production database.
 
@@ -56,6 +69,12 @@ try {
         $pdo->query("SELECT client_username FROM clients LIMIT 1");
     } catch (PDOException $e) {
         $pdo->exec("ALTER TABLE clients ADD COLUMN client_username VARCHAR(100) DEFAULT NULL UNIQUE, ADD COLUMN client_password_hash VARCHAR(255) DEFAULT NULL");
+    }
+
+    try {
+        $pdo->query("SELECT wa_api_key FROM clients LIMIT 1");
+    } catch (PDOException $e) {
+        $pdo->exec("ALTER TABLE clients ADD COLUMN wa_api_key VARCHAR(255) DEFAULT NULL, ADD COLUMN wa_tenant_id VARCHAR(100) DEFAULT NULL");
     }
 
     try {
@@ -163,6 +182,36 @@ try {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     }
 
+    // funnel_events: alternative name for user_activities used in some modules
+    try {
+        $pdo->query("SELECT id FROM funnel_events LIMIT 1");
+    } catch (PDOException $e) {
+        $pdo->exec("CREATE TABLE funnel_events (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            client_id INT NOT NULL,
+            session_key VARCHAR(100) DEFAULT NULL,
+            event_name VARCHAR(50) NOT NULL,
+            event_data JSON,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            INDEX (session_key),
+            INDEX (event_name),
+            FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    }
+
+    try {
+        $pdo->query("SELECT ai_context FROM clients LIMIT 1");
+    } catch (PDOException $e) {
+        $pdo->exec("ALTER TABLE clients ADD COLUMN ai_context TEXT DEFAULT NULL");
+    }
+
+    try {
+        $pdo->query("SELECT ai_enabled FROM clients LIMIT 1");
+    } catch (PDOException $e) {
+        $pdo->exec("ALTER TABLE clients ADD COLUMN ai_enabled TINYINT(1) DEFAULT 0");
+    }
+
+
     try {
         $pdo->query("SELECT is_deleted FROM questions LIMIT 1");
     } catch (PDOException $e) {
@@ -228,6 +277,52 @@ try {
     } catch (PDOException $e) {
         $pdo->exec("ALTER TABLE leads ADD COLUMN referrer TEXT DEFAULT NULL");
     }
+
+    // --- WHATSAPP NURTURE TABLES ---
+    try {
+        $pdo->query("SELECT id FROM wa_sequences LIMIT 1");
+    } catch (PDOException $e) {
+        $pdo->exec("CREATE TABLE wa_sequences (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            client_id INT NOT NULL,
+            name VARCHAR(255) NOT NULL,
+            intent_trigger VARCHAR(50) DEFAULT 'ALL',
+            is_active TINYINT(1) DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    }
+
+    try {
+        $pdo->query("SELECT id FROM wa_steps LIMIT 1");
+    } catch (PDOException $e) {
+        $pdo->exec("CREATE TABLE wa_steps (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            sequence_id INT NOT NULL,
+            message_template TEXT NOT NULL,
+            delay_minutes INT NOT NULL DEFAULT 0,
+            step_order INT NOT NULL DEFAULT 0,
+            FOREIGN KEY (sequence_id) REFERENCES wa_sequences(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    }
+
+    try {
+        $pdo->query("SELECT id FROM wa_nurture_queue LIMIT 1");
+    } catch (PDOException $e) {
+        $pdo->exec("CREATE TABLE wa_nurture_queue (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            client_id INT DEFAULT NULL,
+            lead_id INT NOT NULL,
+            sequence_id INT NOT NULL,
+            current_step_id INT NOT NULL,
+            next_run_at TIMESTAMP NULL DEFAULT NULL,
+            status VARCHAR(50) DEFAULT 'PENDING',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE,
+            FOREIGN KEY (sequence_id) REFERENCES wa_sequences(id) ON DELETE CASCADE,
+            FOREIGN KEY (current_step_id) REFERENCES wa_steps(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    }
     // ============================
 } catch (PDOException $e) {
     // If DB isn't set up yet, we will fallback to a graceful error
@@ -242,7 +337,7 @@ $client_slug = $_GET['c'] ?? 'demo';
 $funnel_slug = $_GET['f'] ?? ''; // Optional funnel slug
 
 // Fallback: Check if slugs were passed in POST JSON (common for submit/track)
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $raw = file_get_contents('php://input');
     $pData = json_decode($raw, true);
     if (isset($pData['clientSlug']) && $client_slug === 'demo') {

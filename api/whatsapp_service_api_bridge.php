@@ -7,6 +7,7 @@
 require_once 'db.php';
 require_once 'whatsapp_service_api.php';
 require_once '../admin/auth.php'; // Ensure user is logged in
+checkAuth();
 
 $client_id = $_GET['client_id'] ?? ($_SESSION['client_id'] ?? 1);
 $action = $_GET['action'] ?? 'status';
@@ -26,6 +27,26 @@ if ($action === 'send') {
         exit;
     }
     $result = $waApi->sendMessage($client_id, $data['number'], $data['message']);
+    echo json_encode($result);
+}
+
+if ($action === 'broadcast') {
+    $data = json_decode(file_get_contents('php://input'), true);
+    if (!$data || !isset($data['contacts']) || !isset($data['message'])) {
+        echo json_encode(['success' => false, 'error' => 'Missing data']);
+        exit;
+    }
+    $result = $waApi->broadcast($client_id, $data['contacts'], $data['message']);
+    echo json_encode($result);
+}
+
+if ($action === 'webhook') {
+    $data = json_decode(file_get_contents('php://input'), true);
+    if (!$data || !isset($data['url'])) {
+        echo json_encode(['success' => false, 'error' => 'Missing URL']);
+        exit;
+    }
+    $result = $waApi->setWebhook($client_id, $data['url']);
     echo json_encode($result);
 }
 
