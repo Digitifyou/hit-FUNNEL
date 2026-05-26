@@ -25,6 +25,8 @@ if (empty($apiKey)) {
 
 $companyName  = $clientData->company_name ?? ($data['companyName'] ?? 'us');
 $aiContext    = trim($clientData->ai_context ?? '');
+$aiQuizGoal   = trim($clientData->ai_quiz_goal ?? '');
+$aiBackendProduct = trim($clientData->ai_backend_product ?? '');
 $userName     = $data['userName'];
 $history      = $data['conversationHistory'];
 
@@ -40,9 +42,20 @@ $businessContext = $aiContext
     ? "Business context:\n{$aiContext}\n\n"
     : '';
 
+$goalContext = $aiQuizGoal
+    ? "Goal of this assessment quiz:\n{$aiQuizGoal}\n\n"
+    : '';
+
+$productContext = $aiBackendProduct
+    ? "Backend product/service we are qualifying them for:\n{$aiBackendProduct}\n\n"
+    : '';
+
 $systemPrompt = "You are a warm, highly diagnostic assessment specialist for {$companyName}.\n\n"
     . "{$businessContext}"
+    . "{$goalContext}"
+    . "{$productContext}"
     . "Your goal is to analyze the user's conversation history and draft a 100% personalized Diagnostic Audit & Action Steps Report.\n\n"
+    . "Use the provided backend product/service context to make the 'custom_pitch' highly aligned, naturally positioning it as the perfect solution to their primary bottleneck.\n\n"
     . "You MUST respond with a structured JSON object matching the following fields:\n"
     . "1. \"cohort\": A customized 2-4 word cohort title representing their situation (e.g. \"Motivated Career Transitioner\", \"High Caliber Aspiring Freelancer\", \"Stuck Technical Specialist\").\n"
     . "2. \"bottleneck\": A concise 1-2 sentence description of their primary obstacle or challenge based on their responses.\n"

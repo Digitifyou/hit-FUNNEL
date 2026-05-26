@@ -104,6 +104,11 @@ try {
         $pdo->exec("ALTER TABLE clients ADD COLUMN notification_email VARCHAR(255) DEFAULT NULL");
     }
     try {
+        $pdo->query("SELECT ai_quiz_goal FROM clients LIMIT 1");
+    } catch (PDOException $e) {
+        $pdo->exec("ALTER TABLE clients ADD COLUMN ai_quiz_goal TEXT DEFAULT NULL, ADD COLUMN ai_backend_product TEXT DEFAULT NULL");
+    }
+    try {
         $pdo->query("SELECT offer_banner_text FROM clients LIMIT 1");
     } catch (PDOException $e) {
         $pdo->exec("ALTER TABLE clients 

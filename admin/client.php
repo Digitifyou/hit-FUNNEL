@@ -104,10 +104,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_client_ai') {
     $ai_enabled = isset($_POST['ai_enabled']) ? intval($_POST['ai_enabled']) : 0;
     
-    $stmt = $pdo->prepare("UPDATE clients SET ai_context=?, ai_enabled=? WHERE id=?");
+    $stmt = $pdo->prepare("UPDATE clients SET ai_context=?, ai_enabled=?, ai_quiz_goal=?, ai_backend_product=? WHERE id=?");
     $stmt->execute([
         $_POST['ai_context'] ?? '',
         $ai_enabled,
+        $_POST['ai_quiz_goal'] ?? '',
+        $_POST['ai_backend_product'] ?? '',
         $client_id
     ]);
     
@@ -858,6 +860,25 @@ $showToast = isset($msg);
 Example:
 We are a coding bootcamp that trains working professionals and graduates to land software jobs in 90 days. Our ideal leads are motivated, have 10+ hours/week, and want a career switch or salary hike. We focus on full-stack development, data science, and cloud."><?php echo htmlspecialchars($client->ai_context ?? ''); ?></textarea>
                                 <p class="mt-3 text-[10px] text-slate-400 font-bold leading-relaxed">The AI reads this to generate <span class="text-primary-600">domain-specific follow-up questions</span> after each quiz answer. The more detail you add, the smarter the questions.</p>
+                            </div>
+
+                            <!-- Dynamic settings for Quiz Main Goal and Backend Product/Service -->
+                            <div>
+                                <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Quiz Main Goal</label>
+                                <input type="text" name="ai_quiz_goal"
+                                    class="w-full bg-slate-50 border border-slate-200 rounded-xl px-6 py-4 text-sm font-medium text-slate-900 focus:ring-4 focus:ring-primary-500/10 focus:border-primary-500 transition-all outline-none placeholder:text-slate-400"
+                                    placeholder="e.g. Identify motivated candidates seeking a career transition into tech."
+                                    value="<?php echo htmlspecialchars($client->ai_quiz_goal ?? ''); ?>">
+                                <p class="mt-2 text-[10px] text-slate-400 font-bold">What is the ultimate purpose of this assessment quiz?</p>
+                            </div>
+
+                            <div>
+                                <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Backend Product or Service</label>
+                                <input type="text" name="ai_backend_product"
+                                    class="w-full bg-slate-50 border border-slate-200 rounded-xl px-6 py-4 text-sm font-medium text-slate-900 focus:ring-4 focus:ring-primary-500/10 focus:border-primary-500 transition-all outline-none placeholder:text-slate-400"
+                                    placeholder="e.g. 12-Week Premium Coding Bootcamp ($1,500)"
+                                    value="<?php echo htmlspecialchars($client->ai_backend_product ?? ''); ?>">
+                                <p class="mt-2 text-[10px] text-slate-400 font-bold">What specific product, offer, or program are you leading this user towards?</p>
                             </div>
 
                             <div class="p-6 bg-slate-50 border border-slate-100 rounded-2xl">

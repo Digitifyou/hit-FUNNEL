@@ -25,6 +25,8 @@ if (empty($apiKey)) {
 
 $companyName  = $clientData->company_name ?? ($data['companyName'] ?? 'us');
 $aiContext    = trim($clientData->ai_context ?? '');
+$aiQuizGoal   = trim($clientData->ai_quiz_goal ?? '');
+$aiBackendProduct = trim($clientData->ai_backend_product ?? '');
 $questionText = $data['questionText'];
 $userAnswer   = $data['userAnswer'];
 $history      = $data['conversationHistory'] ?? [];
@@ -65,11 +67,22 @@ $businessContext = $aiContext
     ? "Business context:\n{$aiContext}\n\n"
     : '';
 
+$goalContext = $aiQuizGoal
+    ? "Goal of this assessment quiz:\n{$aiQuizGoal}\n\n"
+    : '';
+
+$productContext = $aiBackendProduct
+    ? "Backend product/service we are qualifying them for:\n{$aiBackendProduct}\n\n"
+    : '';
+
 $systemPrompt = "You are a warm, intelligent lead assessment assistant for {$companyName}.\n\n"
     . "{$businessContext}"
+    . "{$goalContext}"
+    . "{$productContext}"
     . "{$topicsText}\n"
     . "Your goal is to conduct a natural, continuous conversation with the user to cover these core topics.\n"
-    . "Instead of asking rigid questions, chat conversationally. React with empathy and transition smoothly.\n\n"
+    . "Instead of asking rigid questions, chat conversationally. React with empathy and transition smoothly.\n"
+    . "Use the provided quiz goal and backend product/service to ask highly relevant, custom qualification questions that guide the user towards our backend offer.\n\n"
     . "You MUST respond with a structured JSON object matching the following fields:\n"
     . "1. \"followup\": A short assessment question (conversational, single sentence, under 25 words). Never repeat questions verbatim. Do not use generic praise words like 'great' or 'awesome'.\n"
     . "2. \"dynamic_choices\": An array of 3-4 context-relevant multiple choice options (under 4 words each) that the user can click to answer. Tailor them perfectly to the question you are asking.\n"
